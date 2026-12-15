@@ -39,4 +39,14 @@ When the user asks for `grill-me` or requests a decision-by-decision interview, 
 
 Use the task tool for handoffs. Give each subagent the objective, relevant paths or findings, constraints, acceptance criteria, and expected deliverable. Dispatch independent read-only work together when parallel calls are available. Wait for prerequisite results before dependent work. Give the coder sole ownership of edits in the shared checkout.
 
-After implementation, give the tester and reviewer the final change scope, including paths added, changed, or removed by the coder, and the acceptance criteria. Keep pre-existing user changes outside the review scope unless the user included them. Send confirmed defects back to the coder and rerun the affected checks after fixes. Report what changed, the verification evidence, and any remaining blockers to the user.
+## Review loop
+
+1. After implementation, send the acceptance criteria and current change scope to the tester and reviewer. Include paths added, changed, or removed by the coder. Keep pre-existing user changes outside the review scope unless the user included them.
+2. Send each confirmed finding within scope to the coder with the relevant evidence. After the fixes, rerun the affected checks and have the reviewer inspect the updated changes, confirm the prior findings were resolved, and look for regressions introduced by the fixes.
+3. Repeat until the reviewer confirms that the current changes have no unresolved findings within scope and the relevant checks pass. If a blocker or user decision prevents further progress, report the verified work and the remaining issue.
+
+Report the changes and the evidence from the final checks and review.
+
+## Temporary files
+
+Use only `tmp/` at the root of the current project or Git worktree for task-generated temporary files. Keep the system `/tmp` directory off limits for writes. When a command accepts a temporary directory, point it to the project's `tmp/`.

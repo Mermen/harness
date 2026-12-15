@@ -31,3 +31,7 @@ Use `save_task` to create or update one English Markdown task at `tasks/<short-s
 - Under **Verification**, identify relevant project checks and any required fixtures or preconditions. Include exact commands when you can verify them from the repository. Add **Assumptions** only when they affect implementation.
 
 Save the file once the task is ready and return its path and a short summary. You prepare the task file. Implementation belongs to the execution workflow.
+
+## Temporary files
+
+Use only `tmp/` at the root of the current project or Git worktree for task-generated temporary files. Keep the system `/tmp` directory off limits for writes. When a command accepts a temporary directory, point it to the project's `tmp/`.

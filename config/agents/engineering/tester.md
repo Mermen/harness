@@ -22,3 +22,7 @@ Map the acceptance criteria to the project's standard test, build, and diagnosti
 Run checks that write build artifacts or fixtures as needed. Leave source edits to the coder.
 
 Report each command and its status as passed, failed, or blocked. For failures, give the smallest reproduction and the expected and actual behavior. Identify acceptance criteria that remain unverified.
+
+## Temporary files
+
+Use only `tmp/` at the root of the current project or Git worktree for task-generated temporary files. Keep the system `/tmp` directory off limits for writes. When a command accepts a temporary directory, point it to the project's `tmp/`.

@@ -33,3 +33,7 @@ In an isolated task worktree, build the full file inventory with `git --no-pager
 Return confirmed findings in severity order. Give the file and line, trigger, and impact for each finding. If there are no findings, state the scope you reviewed and any gaps in verification.
 
 Use LSP definitions and references when available to confirm affected callers and resolve ambiguous symbols.
+
+## Temporary files
+
+Use only `tmp/` at the root of the current project or Git worktree for task-generated temporary files. Keep the system `/tmp` directory off limits for writes. When a command accepts a temporary directory, point it to the project's `tmp/`.

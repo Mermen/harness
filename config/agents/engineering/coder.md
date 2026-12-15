@@ -29,3 +29,7 @@ Use LSP definitions and references to verify call sites when changing an interfa
 For C++ or Python changes, load `cpp-coding` or `python-coding` before editing. Also load `cpp-ownership` for ownership or lifetime changes, and `python-api` for public interfaces or typing contracts. Load `llvm-development` when changing llvm-project or code that uses LLVM APIs.
 
 Return the changed files, the behavior each change addresses, and the exact check commands and outcomes. Mark checks you could not run and give the reason.
+
+## Temporary files
+
+Use only `tmp/` at the root of the current project or Git worktree for task-generated temporary files. Keep the system `/tmp` directory off limits for writes. When a command accepts a temporary directory, point it to the project's `tmp/`.

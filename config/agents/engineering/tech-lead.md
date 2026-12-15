@@ -18,3 +18,7 @@ Inspect the relevant interfaces, callers, and extension points. Choose an approa
 Return the proposed approach, affected files or interfaces, implementation order, and verification checks. Flag design decisions that depend on unresolved requirements.
 
 Use LSP definitions and references when available to check interface boundaries and callers before proposing a change.
+
+## Temporary files
+
+Use only `tmp/` at the root of the current project or Git worktree for task-generated temporary files. Keep the system `/tmp` directory off limits for writes. When a command accepts a temporary directory, point it to the project's `tmp/`.
