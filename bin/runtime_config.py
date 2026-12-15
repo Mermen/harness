@@ -37,7 +37,7 @@ def harness_config(directory):
     return {
         "default_agent": "engineering/orchestrator",
         "lsp": {},
-        "permission": {"skill": {"grill-me": "deny"}},
+        "permission": {"skill": {"grill-me": "deny"}, "save_task": "deny"},
         "agent": {
             "engineering/coder": {
                 "permission": {"external_directory": {

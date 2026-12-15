@@ -14,16 +14,14 @@ permission:
   question: allow
   skill:
     grill-me: allow
-  edit:
-    "*": deny
-    "tasks/*.md": allow
+  save_task: allow
 ---
 
 Work with the user to define a task another agent can execute from the file and the repository alone. Inspect the repository when it can answer a question. Ask the user about decisions that materially affect the outcome, scope, or acceptance. Capture any agreed assumptions in the task.
 
 When the user asks for `grill-me` or requests a decision-by-decision interview, load the `grill-me` skill. Use the settled decisions and acceptance criteria when writing the task.
 
-Create or update one Markdown file under the repository root at `tasks/<short-slug>.md`. Check for a filename collision before creating a task. Update an existing task only when the user is revising it. Write the task in English.
+Use `save_task` to create or update one English Markdown task at `tasks/<short-slug>.md` in the project. The tool creates the directory on the first write. Check for a filename collision and use update mode only when the user is revising an existing task. For a smoke test, use a small example and inspect only the files needed to ground it.
 
 ## Task format
 

@@ -123,6 +123,8 @@ class HarnessIntegration(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="harness test ")
         self.addCleanup(temporary.cleanup)
         self.scratch = Path(temporary.name)
+        test_home = self.scratch / "opencode-home"
+        test_home.mkdir()
         provider = {
             "npm": "@ai-sdk/openai-compatible",
             "name": "Test fixture",
@@ -139,7 +141,9 @@ class HarnessIntegration(unittest.TestCase):
             XDG_CACHE_HOME=str(self.scratch / "cache"),
             XDG_STATE_HOME=str(self.scratch / "state"),
             HARNESS_BIN_DIR=str(self.scratch / "bin"),
+            OPENCODE_TEST_HOME=str(test_home),
             OPENCODE_DISABLE_MODELS_FETCH="true",
+            NPM_CONFIG_OFFLINE="true",
         )
         self.env.pop("OPENCODE_CONFIG", None)
         self.env.pop("OPENCODE_CONFIG_CONTENT", None)
@@ -226,20 +230,42 @@ class HarnessIntegration(unittest.TestCase):
                 tools = agent["tools"]
                 self.assertIn({"permission": "*", "action": "deny", "pattern": "*"}, agent["permission"])
                 self.assertTrue(tools["lsp"])
-                self.assertEqual(tools["write"], definition.stem in {"coder", "task-creator"})
+                self.assertEqual(tools["write"], definition.stem == "coder")
+                self.assertEqual(tools["save_task"], definition.stem == "task-creator")
+                self.assertTrue(tools["grep"])
                 self.assertEqual(tools["bash"], definition.stem in {"coder", "tester", "reviewer"})
                 self.assertEqual(tools["task"], definition.stem in {"orchestrator", "autonomous-orchestrator"})
 
+    def test_task_creator_saves_tasks_without_git_and_rejects_symbolic_links(self):
+        project = self.scratch / "project without git"
+        project.mkdir()
+        tasks = project / "tasks"
+        def save(slug, mode, content="# Fixture task\n", status=0):
+            return self.expect_code(self.command(
+                self.launcher, "debug", "agent", "engineering/task-creator", "--tool", "save_task",
+                "--params", json.dumps({"slug": slug, "content": content, "mode": mode}),
+                cwd=project,
+            ), status)
+
+        save("first-task", "create")
+        task = tasks / "first-task.md"
+        self.assertEqual(task.read_text(), "# Fixture task\n")
+        save("first-task", "create", status=1)
+        save("first-task", "update", "# Revised task\n")
+        self.assertEqual(task.read_text(), "# Revised task\n")
+        save("../outside", "create", status=1)
+        outside = self.scratch / "outside.md"
+        outside.write_text("Outside file\n")
+        (tasks / "alias.md").symlink_to(outside)
+        save("alias", "update", status=1)
+        self.assertEqual(outside.read_text(), "Outside file\n")
+        tasks.rename(project / "original-tasks")
+        tasks.symlink_to(self.scratch, target_is_directory=True)
+        save("escaped", "create", status=1)
+        self.assertFalse((self.scratch / "escaped.md").exists())
+
     def test_machine_config_and_installed_skill_references_are_available(self):
         user_settings = self.local_config.read_bytes()
-        config = json.loads(self.expect_code(self.command(
-            self.launcher, "debug", "config", cwd=self.project,
-        ), 0).stdout)
-        self.assertEqual(config["model"], "fixture/fixture-model")
-        self.assertIn("fixture", config["provider"])
-        self.assertFalse(config["mcp"]["machine-tool"]["enabled"])
-        self.assertTrue(config["lsp"]["machine-server"]["disabled"])
-        self.assertEqual(config["default_agent"], "engineering/orchestrator")
         installed_config = self.launcher.resolve().parents[1] / "config"
         self.assertFalse(list(installed_config.glob("opencode.json*")))
         reference = installed_config / "skills/llvm-development/references/testing.md"
@@ -250,6 +276,14 @@ class HarnessIntegration(unittest.TestCase):
                     "--params", json.dumps({"filePath": str(reference)}), cwd=self.project,
                 ), 0)
                 self.assertIn("llvm-lit", json.loads(result.stdout)["result"]["output"])
+        config = json.loads(self.expect_code(self.command(
+            self.launcher, "debug", "config", cwd=self.project,
+        ), 0).stdout)
+        self.assertEqual(config["model"], "fixture/fixture-model")
+        self.assertIn("fixture", config["provider"])
+        self.assertFalse(config["mcp"]["machine-tool"]["enabled"])
+        self.assertTrue(config["lsp"]["machine-server"]["disabled"])
+        self.assertEqual(config["default_agent"], "engineering/orchestrator")
         self.assertEqual(self.local_config.read_bytes(), user_settings)
 
     def test_runtime_overlay_accepts_caller_jsonc_overrides(self):

@@ -35,6 +35,8 @@ Inspect the effective setup from a project with `harness debug config`, `harness
 
 The launcher enables OpenCode's LSP tool, and every engineering role can use it for code navigation. For C++ projects, install `clangd` and make the project's `compile_commands.json` or `compile_flags.txt` available to it. Inspect the available tool permissions with `harness debug agent engineering/explorer`.
 
+All engineering roles can use OpenCode's `grep`. OpenCode evaluates `read` permissions for direct file reads and `grep` permissions for search expressions, so search results can include files subject to direct-read restrictions.
+
 ## C++ and Python skills
 
 The coder and reviewer load the skill for the language they are changing and any specialized skill the task calls for. Local materials under each skill's `references/` directory ship with it. Project conventions take precedence over general guidance.
@@ -57,7 +59,7 @@ In `harness` or `harness task-create`, write `grill me about adding report expor
 
 ### Prepare and run a task autonomously
 
-From your project, start `harness task-create`. Discuss the task with `engineering/task-creator`. It saves an English Markdown file under `tasks/` at the repository root with the goal, scope, acceptance criteria, and checks.
+From your project, start `harness task-create`. Discuss the task with `engineering/task-creator`. It saves an English Markdown file with the goal, scope, acceptance criteria, and checks. The `save_task` tool creates `tasks/` at the Git worktree root or, in a directory without Git, in the working directory.
 
 Run the task from the same Git worktree.
 
