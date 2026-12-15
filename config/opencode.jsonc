@@ -36,6 +36,8 @@
         },
         "bash": {
           "*": "deny",
+          "git --no-pager status --porcelain=v1 --untracked-files=all --no-renames": "allow",
+          "git --no-pager diff --no-ext-diff --no-textconv HEAD": "allow",
           "git --no-pager diff --no-ext-diff --no-textconv": "allow",
           "git --no-pager diff --no-ext-diff --no-textconv --cached": "allow"
         }

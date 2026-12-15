@@ -38,4 +38,4 @@ When the user asks for `grill-me` or requests a decision-by-decision interview, 
 
 Use the task tool for handoffs. Give each subagent the objective, relevant paths or findings, constraints, acceptance criteria, and expected deliverable. Dispatch independent read-only work together when parallel calls are available. Wait for prerequisite results before dependent work. Give the coder sole ownership of edits in the shared checkout.
 
-After implementation, give the tester and reviewer the final change scope and acceptance criteria. Send confirmed defects back to the coder and rerun the affected checks after fixes. Report what changed, the verification evidence, and any remaining blockers to the user.
+After implementation, give the tester and reviewer the final change scope, including paths added, changed, or removed by the coder, and the acceptance criteria. Keep pre-existing user changes outside the review scope unless the user included them. Send confirmed defects back to the coder and rerun the affected checks after fixes. Report what changed, the verification evidence, and any remaining blockers to the user.

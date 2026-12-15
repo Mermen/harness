@@ -10,7 +10,7 @@ bin_dir=${HARNESS_BIN_DIR:-"$HOME/.local/bin"}
 launcher="$bin_dir/harness"
 
 if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  printf 'Некорректная версия в VERSION: %s\n' "$version" >&2
+  printf 'Invalid version in VERSION: %s\n' "$version" >&2
   exit 1
 fi
 
@@ -18,11 +18,11 @@ release="$releases/$version"
 if [[ -L $launcher ]]; then
   target=$(readlink -- "$launcher")
   if [[ $target != "$releases/"*/bin/harness ]]; then
-    printf 'Путь уже занят: %s\n' "$launcher" >&2
+    printf 'Path is already in use: %s\n' "$launcher" >&2
     exit 1
   fi
 elif [[ -e $launcher ]]; then
-  printf 'Путь уже занят: %s\n' "$launcher" >&2
+  printf 'Path is already in use: %s\n' "$launcher" >&2
   exit 1
 fi
 
@@ -42,10 +42,21 @@ if [[ ! -d $release ]]; then
   mkdir -- "$release_stage/release/config"
   cp -R -- "$root/config/agents" "$root/config/skills" "$root/config/opencode.jsonc" \
     "$root/config/.gitignore" "$release_stage/release/config/"
+  (
+    cd -- "$release_stage/release"
+    find bin config -type f -print0 | sort -z | xargs -0 sha256sum -- > SHA256SUMS
+  )
   mv -nT -- "$release_stage/release" "$release"
+fi
+
+if [[ ! -x "$release/bin/harness" || ! -s "$release/bin/task_runner.py" ||
+      ! -s "$release/config/opencode.jsonc" || ! -s "$release/SHA256SUMS" ]] ||
+   ! (cd -- "$release" && sha256sum --quiet --strict --check SHA256SUMS); then
+  printf 'Release %s is incomplete or damaged: %s\n' "$version" "$release" >&2
+  exit 1
 fi
 
 link_stage=$(mktemp -d "$bin_dir/.harness.XXXXXX")
 ln -s -- "$release/bin/harness" "$link_stage/harness"
 mv -T -- "$link_stage/harness" "$launcher"
-printf 'Harness %s установлен: %s\n' "$version" "$launcher"
+printf 'Harness %s installed at %s\n' "$version" "$launcher"

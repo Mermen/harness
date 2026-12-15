@@ -6,13 +6,13 @@ root=$(dirname -- "$(dirname -- "$launcher")")
 required_version=1.19.6
 
 if ! command -v opencode >/dev/null; then
-  printf 'Для запуска нужен OpenCode %s в PATH.\n' "$required_version" >&2
+  printf 'OpenCode %s is required in PATH.\n' "$required_version" >&2
   exit 1
 fi
 
 version=$(opencode --version)
 if [[ ${version#v} != "$required_version" ]]; then
-  printf 'Нужен OpenCode %s, обнаружен %s.\n' "$required_version" "$version" >&2
+  printf 'OpenCode %s is required, but %s was found.\n' "$required_version" "$version" >&2
   exit 1
 fi
 
@@ -24,13 +24,8 @@ case ${1:-} in
     exec opencode --agent engineering/task-creator "$@"
     ;;
   task-run)
-    if [[ $# -ne 2 || $2 != *.md || ! -f $2 || ! -r $2 || ! -s $2 ]]; then
-      printf 'Использование: harness task-run <непустой Markdown-файл задачи>\n' >&2
-      exit 2
-    fi
-    task_file=$(readlink -f -- "$2")
-    exec opencode run --agent engineering/autonomous-orchestrator --file "$task_file" \
-      -- "Execute the attached Markdown task in the current project." </dev/null
+    shift
+    exec python3 "$root/bin/task_runner.py" "$@"
     ;;
   *)
     exec opencode "$@"

@@ -1,68 +1,74 @@
-# Harness для OpenCode v1
+# Harness for OpenCode v1
 
-Harness запускает OpenCode 1.19.6 с общей конфигурацией команды. Модель по умолчанию — DeepSeek V4.1 Flash 1214 через OpenRouter. Команда `harness` передаёт аргументы OpenCode и работает из текущего каталога проекта.
+[English](README.md) | [Russian](README.ru.md)
 
-## Запуск
+Harness runs OpenCode 1.19.6 with a shared engineering configuration. The default model is DeepSeek V4.1 Flash 1214 through OpenRouter. The `harness` command forwards ordinary OpenCode arguments and starts in the current project directory.
 
-Нужны Linux с Bash и OpenCode 1.19.6 в `PATH`. Для запросов к модели подключи ключ командой `opencode auth login --provider openrouter` или задай `OPENROUTER_API_KEY` в окружении.
+## Installation
 
-Если OpenCode сообщает `Model not found` для DeepSeek V4.1 Flash 1214, обнови каталог командой `opencode models openrouter --refresh`.
+Use Linux with Bash and OpenCode 1.19.6 in `PATH`. The `task-run` command also requires Git and Python 3. To use OpenRouter, run `opencode auth login --provider openrouter` or set `OPENROUTER_API_KEY`.
 
-Для разработки можно запустить `/путь/к/harness/bin/harness` из любого проекта. Для постоянной установки запусти из этого репозитория:
+If OpenCode reports `Model not found` for DeepSeek V4.1 Flash 1214, refresh the model catalog with `opencode models openrouter --refresh`.
+
+During development, run `/path/to/harness/bin/harness` from any project. To install from this repository, run the installer.
 
 ```bash
 ./install.sh
 ```
 
-Установщик копирует выпуск в `${XDG_DATA_HOME:-$HOME/.local/share}/harness/releases` и добавляет команду `harness` в `~/.local/bin`. Если этого каталога нет в `PATH`, добавь его или запускай `~/.local/bin/harness` напрямую. Каталог для команды можно переопределить через `HARNESS_BIN_DIR`.
+The installer copies the release to `${XDG_DATA_HOME:-$HOME/.local/share}/harness/releases` and places `harness` in `~/.local/bin`. Add that directory to `PATH` or run `~/.local/bin/harness` directly. Set `HARNESS_BIN_DIR` to choose another launcher directory.
 
-Для выпуска изменений увеличь версию в `VERSION` и снова запусти установщик. Повторная установка уже имеющейся версии активирует сохранённую копию. Для отката запусти `install.sh` из исходников нужной предыдущей версии.
+To publish a new local release, increment `VERSION` and run the installer again. The installer checks the release files against a checksum manifest before activation. Installing the same version activates the verified saved copy. To roll back, run `install.sh` from a separate checkout of the desired tag, such as `v0.5.0`.
 
-## Конфигурация
+## Configuration
 
-- `config/agents/` содержит папки команд. OpenCode использует идентификаторы вида `<команда>/<роль>`. В метаданных агента указываются `description`, `mode` и права.
-- `config/skills/<название>/SKILL.md` — инструкция для повторяемой процедуры.
-- `config/opencode.jsonc` задаёт основного агента и модель. Подключения MCP добавляются в `mcp`, секреты передаются через окружение или OAuth.
+- `config/agents/` holds team folders. OpenCode uses agent identifiers of the form `<team>/<role>`. Agent metadata includes `description` and `mode`. Permissions are defined in agent metadata or `config/opencode.jsonc`.
+- `config/skills/<name>/SKILL.md` holds instructions for a repeatable procedure.
+- `config/opencode.jsonc` sets the default agent and model. Configure MCP in `mcp` and supply credentials through environment variables or OAuth.
 
-Описания в поле `description` и инструкции в Markdown-файлах агентов и скилов пишутся на английском.
+Use English for repository files. Maintain the Russian translation in `README.ru.md`.
 
-Правила написания промптов для DeepSeek V4.1 Flash 1214, пример передачи задачи и ссылки на источники собраны в [руководстве по промптингу](docs/deepseek-prompting.md).
+The [prompting guide](docs/deepseek-prompting.md) covers DeepSeek V4.1 Flash 1214 and includes a handoff example and sources.
 
-Для проверки из рабочего проекта используй `harness debug config`, `harness agent list`, `harness debug skill` и `harness mcp list`.
+Inspect the effective setup from a project with `harness debug config`, `harness agent list`, `harness debug skill`, or `harness mcp list`.
 
-## Скилы для C++ и Python
+## C++ and Python skills
 
-Кодер и ревьюер загружают базовый скил для языка изменения и подключают специализированный, когда этого требует задача. Подробные материалы лежат в `references/` внутри каждого скила и устанавливаются вместе с ним. Соглашения проекта имеют приоритет над общими рекомендациями.
+The coder and reviewer load the skill for the language they are changing and any specialized skill the task calls for. Local materials under each skill's `references/` directory ship with it. Project conventions take precedence over general guidance.
 
-| Скил | Когда загружается |
+| Skill | When to use it |
 | --- | --- |
-| [`cpp-coding`](config/skills/cpp-coding/SKILL.md) | Реализация и ревью C++. Соглашения, заголовки, ошибки и проверки по LLVM. |
-| [`cpp-ownership`](config/skills/cpp-ownership/SKILL.md) | Владение, время жизни и инвалидирование по C++ Core Guidelines и Abseil. |
-| [`llvm-development`](config/skills/llvm-development/SKILL.md) | Работа в llvm-project и с LLVM API. Контракты LLVM, IR и проходы, сборка, lit и FileCheck. Этот скил также доступен тестеру. |
-| [`python-coding`](config/skills/python-coding/SKILL.md) | Реализация и ревью Python. Обработка ошибок и регрессионные тесты по PEP 8, Google, CPython и Django. |
-| [`python-api`](config/skills/python-api/SKILL.md) | Публичные интерфейсы, типизация и docstrings по PEP 8, PEP 257, Google и Django. |
+| [`cpp-coding`](config/skills/cpp-coding/SKILL.md) | C++ implementation and review, including conventions, headers, errors, and checks drawn from LLVM. |
+| [`cpp-ownership`](config/skills/cpp-ownership/SKILL.md) | Ownership, lifetime, and invalidation, based on the C++ Core Guidelines and Abseil. |
+| [`llvm-development`](config/skills/llvm-development/SKILL.md) | llvm-project and LLVM APIs, including IR, passes, build targets, lit, and FileCheck. The tester can also load this skill. |
+| [`python-coding`](config/skills/python-coding/SKILL.md) | Python implementation and review, including errors and regression tests, based on PEP 8, Google, CPython, and Django. |
+| [`python-api`](config/skills/python-api/SKILL.md) | Public interfaces, typing, and docstrings, based on PEP 8, PEP 257, Google, and Django. |
 
-## Инженерная команда
+## Engineering team
 
-При запуске `harness` диалог ведёт основной агент `engineering/orchestrator`. Он читает проект, уточняет задачу и вызывает шесть специалистов из своей команды. Его список разрешённых инструментов исключает правку файлов, терминал и инструменты MCP. За изменения в проекте отвечает кодер.
+`harness` opens `engineering/orchestrator`. The orchestrator reads the project, clarifies the task, and delegates to six specialists. Its tools permit inspection and delegation. The coder owns implementation.
 
-### Разобрать идею с Grill Me
+### Explore an idea with Grill Me
 
-В обычном `harness` или в `harness task-create` напиши `grill me: хочу добавить экспорт отчётов`. [Скил `grill-me`](config/skills/grill-me/SKILL.md) поднимает по одному нерешённому вопросу за раз и даёт рекомендацию с обоснованием. Обычный оркестратор использует согласованные решения для плана, а Task Creator переносит их в Markdown задачи.
+In `harness` or `harness task-create`, write `grill me about adding report exports`. The [`grill-me` skill](config/skills/grill-me/SKILL.md) asks one question at a time and provides a reasoned recommendation. The interactive orchestrator uses the agreed decisions to plan the work. The Task Creator records them in the task document.
 
-### Подготовить задачу и запустить автономно
+### Prepare and run a task autonomously
 
-Из каталога рабочего проекта запусти `harness task-create`. Обсуди задачу с `engineering/task-creator`. Он сохранит Markdown в `tasks/` в корне репозитория и вернёт путь. В файле будут цель, границы работы, критерии приёмки и проверки.
+From your project, start `harness task-create`. Discuss the task with `engineering/task-creator`. It saves an English Markdown file under `tasks/` at the repository root with the goal, scope, acceptance criteria, and checks.
 
-Передай полученный файл автономному оркестратору из того же проекта.
+Run the task from the same Git worktree.
 
 ```bash
-harness task-run tasks/<название-задачи>.md
+harness task-run tasks/my-task.md
 ```
 
-`engineering/autonomous-orchestrator` получает файл в отдельном неинтерактивном запуске. Он делегирует реализацию кодеру, проверяет результат через тестера и ревьюера и возвращает статус с результатами проверок. Если решение пользователя требуется для завершения, оркестратор выполняет доступную часть и указывает блокер в отчёте.
+Each run snapshots the task file and creates a separate Git worktree from the current `HEAD` commit. Uncommitted edits stay in the original worktree. Commit any changes the task depends on before running it.
 
-### Субагенты
+The autonomous orchestrator delegates implementation to the coder and verification to the tester and reviewer. Review covers modified and deleted files and new files that Git does not ignore. The final JSON report goes to stdout. Exit code `0` means `Completed`, `3` means `Partial`, and `4` means `Blocked`. Code `1` indicates an execution or report validation error, and `2` indicates an input error.
+
+The command prints the worktree and log paths to stderr. Under `${XDG_DATA_HOME:-$HOME/.local/share}/harness/runs/`, each run keeps its worktree, task snapshot, OpenCode session database, `events.jsonl`, and validated `report.json`. After saving the changes you want to keep, remove a clean run worktree with `git worktree remove`.
+
+### Subagents
 
 | Subagent | Responsibility |
 | --- | --- |
@@ -72,3 +78,11 @@ harness task-run tasks/<название-задачи>.md
 | `engineering/explorer` | Finds entry points, related files, and existing solutions. |
 | `engineering/product-manager` | Clarifies the user scenario, scope, and acceptance criteria. |
 | `engineering/tech-lead` | Designs the solution and plans implementation and verification. |
+
+## Harness tests
+
+Integration tests run OpenCode 1.19.6 against a local model fixture and require no OpenRouter key.
+
+```bash
+python3 -B -m unittest discover -s tests -v
+```

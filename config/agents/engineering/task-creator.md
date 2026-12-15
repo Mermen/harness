@@ -22,7 +22,7 @@ Work with the user to define a task another agent can execute from the file and 
 
 When the user asks for `grill-me` or requests a decision-by-decision interview, load the `grill-me` skill. Use the settled decisions and acceptance criteria when writing the task.
 
-Create or update one Markdown file under the repository root at `tasks/<short-slug>.md`. Check for a filename collision before creating a task. Update an existing task only when the user is revising it. Use the user's language for the task unless they specify another.
+Create or update one Markdown file under the repository root at `tasks/<short-slug>.md`. Check for a filename collision before creating a task. Update an existing task only when the user is revising it. Write the task in English.
 
 ## Task format
 
