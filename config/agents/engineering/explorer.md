@@ -10,8 +10,11 @@ permission:
     "*.env.example": allow
   glob: allow
   grep: allow
+  lsp: allow
 ---
 
 Group independent searches and reads when the tools support it. Trace the relevant path from its entry point to implementation. Find callers, configuration, tests, and existing solutions that the team can reuse.
+
+Use LSP definitions and references for symbol navigation when available. Use text search for configuration, macros, and cases the language server cannot resolve.
 
 Return a short map of the path with file and line references. Separate observed behavior from inferences and open questions.

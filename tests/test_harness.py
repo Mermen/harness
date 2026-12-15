@@ -139,13 +139,20 @@ class HarnessIntegration(unittest.TestCase):
             XDG_CACHE_HOME=str(self.scratch / "cache"),
             XDG_STATE_HOME=str(self.scratch / "state"),
             HARNESS_BIN_DIR=str(self.scratch / "bin"),
-            OPENCODE_CONFIG_CONTENT=json.dumps({
-                "provider": {"fixture": provider},
-                "model": "fixture/fixture-model",
-                "small_model": "fixture/fixture-model",
-            }),
             OPENCODE_DISABLE_MODELS_FETCH="true",
         )
+        self.env.pop("OPENCODE_CONFIG", None)
+        self.env.pop("OPENCODE_CONFIG_CONTENT", None)
+        self.local_config = self.scratch / "config" / "opencode" / "opencode.jsonc"
+        self.local_config.parent.mkdir(parents=True)
+        self.local_config.write_text(json.dumps({
+            "$schema": "https://opencode.ai/config.json",
+            "provider": {"fixture": provider},
+            "model": "fixture/fixture-model",
+            "small_model": "fixture/fixture-model",
+            "mcp": {"machine-tool": {"type": "remote", "url": "http://127.0.0.1:1", "enabled": False}},
+            "lsp": {"machine-server": {"disabled": True}},
+        }))
         self.launcher = self.scratch / "bin" / "harness"
         self.expect_code(self.command(ROOT / "install.sh"), 0)
         self.project = self.repository("project")
@@ -188,6 +195,77 @@ class HarnessIntegration(unittest.TestCase):
         result = self.run_task(self.task("FIXTURE_BLOCKED"), 2, cwd=other)
         self.assertIn("same Git worktree", result.stderr)
         self.assertFalse((self.scratch / "data" / "harness" / "runs").exists())
+
+    @unittest.skipUnless(shutil.which("clangd"), "clangd is required for the LSP integration test")
+    def test_engineering_agents_can_find_a_cpp_definition(self):
+        header = self.project / "definitions.hpp"
+        header.write_text("inline int sentinel() { return 7; }\n")
+        call = "int main() { return sentinel(); }"
+        (self.project / "sample.cpp").write_text(f'#include "definitions.hpp"\n{call}\n')
+        (self.project / "compile_flags.txt").write_text("-std=c++17\n")
+        params = json.dumps({
+            "operation": "goToDefinition", "filePath": "sample.cpp",
+            "line": 2, "character": call.index("sentinel") + 1,
+        })
+        for definition in sorted((ROOT / "config/agents/engineering").glob("*.md")):
+            with self.subTest(agent=definition.stem):
+                result = self.expect_code(self.command(
+                    self.launcher, "debug", "agent", f"engineering/{definition.stem}",
+                    "--tool", "lsp", "--params", params, cwd=self.project,
+                ), 0)
+                self.assertIn(header.as_uri(), json.loads(result.stdout)["result"]["output"])
+
+    def test_engineering_agent_tools_match_role_permissions(self):
+        for definition in sorted((ROOT / "config/agents/engineering").glob("*.md")):
+            with self.subTest(agent=definition.stem):
+                result = self.expect_code(self.command(
+                    self.launcher, "debug", "agent", f"engineering/{definition.stem}",
+                    cwd=self.project,
+                ), 0)
+                agent = json.loads(result.stdout)
+                tools = agent["tools"]
+                self.assertIn({"permission": "*", "action": "deny", "pattern": "*"}, agent["permission"])
+                self.assertTrue(tools["lsp"])
+                self.assertEqual(tools["write"], definition.stem in {"coder", "task-creator"})
+                self.assertEqual(tools["bash"], definition.stem in {"coder", "tester", "reviewer"})
+                self.assertEqual(tools["task"], definition.stem in {"orchestrator", "autonomous-orchestrator"})
+
+    def test_machine_config_and_installed_skill_references_are_available(self):
+        user_settings = self.local_config.read_bytes()
+        config = json.loads(self.expect_code(self.command(
+            self.launcher, "debug", "config", cwd=self.project,
+        ), 0).stdout)
+        self.assertEqual(config["model"], "fixture/fixture-model")
+        self.assertIn("fixture", config["provider"])
+        self.assertFalse(config["mcp"]["machine-tool"]["enabled"])
+        self.assertTrue(config["lsp"]["machine-server"]["disabled"])
+        self.assertEqual(config["default_agent"], "engineering/orchestrator")
+        installed_config = self.launcher.resolve().parents[1] / "config"
+        self.assertFalse(list(installed_config.glob("opencode.json*")))
+        reference = installed_config / "skills/llvm-development/references/testing.md"
+        for role in ("coder", "reviewer", "tester"):
+            with self.subTest(role=role):
+                result = self.expect_code(self.command(
+                    self.launcher, "debug", "agent", f"engineering/{role}", "--tool", "read",
+                    "--params", json.dumps({"filePath": str(reference)}), cwd=self.project,
+                ), 0)
+                self.assertIn("llvm-lit", json.loads(result.stdout)["result"]["output"])
+        self.assertEqual(self.local_config.read_bytes(), user_settings)
+
+    def test_runtime_overlay_accepts_caller_jsonc_overrides(self):
+        self.env["OPENCODE_CONFIG_CONTENT"] = """{
+          // Use a different default agent for this invocation.
+          "default_agent": "engineering/task-creator",
+          "mcp": {
+            "override-tool": {"type": "remote", "url": "http://127.0.0.1:1", "enabled": false},
+          },
+        }"""
+        config = json.loads(self.expect_code(self.command(
+            self.launcher, "debug", "config", cwd=self.project,
+        ), 0).stdout)
+        self.assertEqual(config["default_agent"], "engineering/task-creator")
+        self.assertFalse(config["mcp"]["override-tool"]["enabled"])
+        self.assertFalse(config["mcp"]["machine-tool"]["enabled"])
 
     def test_exit_code_tracks_structured_result(self):
         for marker, expected in (("FIXTURE_BLOCKED", 4), ("FIXTURE_PARTIAL", 3), ("FIXTURE_MALFORMED", 1)):
@@ -241,6 +319,6 @@ class HarnessIntegration(unittest.TestCase):
         alternate = self.launcher.resolve()
         self.expect_code(self.command(ROOT / "install.sh"), 0)
         self.assertEqual(self.launcher.resolve(), original)
-        (alternate.parents[1] / "config" / "opencode.jsonc").write_text("{}\n")
+        (alternate.parents[1] / "bin" / "runtime_config.py").write_text("# Corrupted release\n")
         self.expect_code(self.command(source / "install.sh"), 1)
         self.assertEqual(self.launcher.resolve(), original)

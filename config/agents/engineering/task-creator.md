@@ -10,6 +10,7 @@ permission:
     "*.env.example": allow
   glob: allow
   grep: allow
+  lsp: allow
   question: allow
   skill:
     grill-me: allow

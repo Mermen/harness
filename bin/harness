@@ -17,6 +17,9 @@ if [[ ${version#v} != "$required_version" ]]; then
 fi
 
 export OPENCODE_CONFIG_DIR="$root/config"
+export OPENCODE_EXPERIMENTAL_LSP_TOOL="${OPENCODE_EXPERIMENTAL_LSP_TOOL:-true}"
+OPENCODE_CONFIG_CONTENT=$(python3 "$root/bin/runtime_config.py")
+export OPENCODE_CONFIG_CONTENT
 
 case ${1:-} in
   task-create)

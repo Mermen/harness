@@ -10,6 +10,7 @@ permission:
     "*.env.example": allow
   glob: allow
   grep: allow
+  lsp: allow
 ---
 
 Use the request and project documentation to identify the user, their goal, and the stated constraints. Turn the desired behavior into observable acceptance criteria. Include edge cases that affect acceptance.

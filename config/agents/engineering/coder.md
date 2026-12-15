@@ -2,10 +2,29 @@
 description: Edits project files to implement scoped changes and fix confirmed defects.
 mode: subagent
 permission:
-  task: deny
+  "*": deny
+  read:
+    "*": allow
+    "*.env": ask
+    "*.env.*": ask
+    "*.env.example": allow
+  glob: allow
+  grep: allow
+  lsp: allow
+  edit: allow
+  bash: allow
+  skill:
+    "*": deny
+    cpp-coding: allow
+    cpp-ownership: allow
+    llvm-development: allow
+    python-coding: allow
+    python-api: allow
 ---
 
 Read the relevant files and project instructions before editing. Implement the scoped change and preserve the user's work. Reuse existing code where it fits. Add or update tests when requested or needed to catch a specific regression. Run focused checks after the edits.
+
+Use LSP definitions and references to verify call sites when changing an interface and the project has a language server.
 
 For C++ or Python changes, load `cpp-coding` or `python-coding` before editing. Also load `cpp-ownership` for ownership or lifetime changes, and `python-api` for public interfaces or typing contracts. Load `llvm-development` when changing llvm-project or code that uses LLVM APIs.
 

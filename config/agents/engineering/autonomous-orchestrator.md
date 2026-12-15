@@ -10,6 +10,7 @@ permission:
     "*.env.example": allow
   glob: allow
   grep: allow
+  lsp: allow
   todowrite: allow
   task:
     "*": deny

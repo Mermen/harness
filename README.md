@@ -2,13 +2,13 @@
 
 [English](README.md) | [Russian](README.ru.md)
 
-Harness runs OpenCode 1.19.6 with a shared engineering configuration. The default model is DeepSeek V4.1 Flash 1214 through OpenRouter. The `harness` command forwards ordinary OpenCode arguments and starts in the current project directory.
+Harness runs OpenCode 1.19.6 with a shared engineering configuration. The `harness` command forwards ordinary OpenCode arguments and starts in the current project directory.
 
 ## Installation
 
-Use Linux with Bash and OpenCode 1.19.6 in `PATH`. The `task-run` command also requires Git and Python 3. To use OpenRouter, run `opencode auth login --provider openrouter` or set `OPENROUTER_API_KEY`.
+Use Linux with Bash, Python 3, and OpenCode 1.19.6 in `PATH`. The `task-run` command also requires Git. To use OpenRouter, run `opencode auth login --provider openrouter` or set `OPENROUTER_API_KEY`.
 
-If OpenCode reports `Model not found` for DeepSeek V4.1 Flash 1214, refresh the model catalog with `opencode models openrouter --refresh`.
+To use the model the prompts were developed with, set `model` to `openrouter/deepseek/deepseek-v4.1-flash-1214` in your local OpenCode configuration. If OpenCode reports `Model not found`, refresh the catalog with `opencode models openrouter --refresh`.
 
 During development, run `/path/to/harness/bin/harness` from any project. To install from this repository, run the installer.
 
@@ -22,15 +22,18 @@ To publish a new local release, increment `VERSION` and run the installer again.
 
 ## Configuration
 
-- `config/agents/` holds team folders. OpenCode uses agent identifiers of the form `<team>/<role>`. Agent metadata includes `description` and `mode`. Permissions are defined in agent metadata or `config/opencode.jsonc`.
+- `config/agents/` holds team folders. OpenCode uses agent identifiers of the form `<team>/<role>`. The agent Markdown metadata defines the role's permissions.
 - `config/skills/<name>/SKILL.md` holds instructions for a repeatable procedure.
-- `config/opencode.jsonc` sets the default agent and model. Configure MCP in `mcp` and supply credentials through environment variables or OAuth.
+- OpenCode loads the model, providers, MCP, and custom language servers from its usual configuration files, such as `~/.config/opencode/opencode.jsonc` or the project's `opencode.jsonc`. Supply credentials through environment variables or OAuth.
+- The launcher passes the harness defaults and skill reference permissions in memory through `OPENCODE_CONFIG_CONTENT`. An explicit caller override takes precedence over those defaults.
 
 Use English for repository files. Maintain the Russian translation in `README.ru.md`.
 
 The [prompting guide](docs/deepseek-prompting.md) covers DeepSeek V4.1 Flash 1214 and includes a handoff example and sources.
 
 Inspect the effective setup from a project with `harness debug config`, `harness agent list`, `harness debug skill`, or `harness mcp list`.
+
+The launcher enables OpenCode's LSP tool, and every engineering role can use it for code navigation. For C++ projects, install `clangd` and make the project's `compile_commands.json` or `compile_flags.txt` available to it. Inspect the available tool permissions with `harness debug agent engineering/explorer`.
 
 ## C++ and Python skills
 

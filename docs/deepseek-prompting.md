@@ -1,6 +1,6 @@
 # Prompting DeepSeek V4.1 Flash 1214
 
-The harness uses `openrouter/deepseek/deepseek-v4.1-flash-1214` through OpenCode 1.19.6. DeepSeek reports that the 1214 checkpoint reduces tool-call round trips by issuing calls in parallel. Its published 1214 coding benchmarks use Claude Code. The earlier V4.1 Flash technical report also compares several harnesses, including OpenCode. Test prompt changes in this harness before drawing conclusions about speed or quality. [DeepSeek 1214 model card](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) · [DeepSeek V4.1 Flash technical report](https://arxiv.org/html/2609.19969v1#S5.SS3.SSS4) · [OpenRouter model listing](https://openrouter.ai/deepseek/deepseek-v4.1-flash-1214)
+The harness prompts were developed with `openrouter/deepseek/deepseek-v4.1-flash-1214` through OpenCode 1.19.6. DeepSeek reports that the 1214 checkpoint reduces tool-call round trips by issuing calls in parallel. Its published 1214 coding benchmarks use Claude Code. The earlier V4.1 Flash technical report also compares several harnesses, including OpenCode. Test prompt changes in this harness before drawing conclusions about speed or quality. [DeepSeek 1214 model card](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214) · [DeepSeek V4.1 Flash technical report](https://arxiv.org/html/2609.19969v1#S5.SS3.SSS4) · [OpenRouter model listing](https://openrouter.ai/deepseek/deepseek-v4.1-flash-1214)
 
 ## Writing agent and skill prompts
 

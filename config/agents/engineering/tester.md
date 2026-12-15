@@ -1,6 +1,20 @@
 ---
 description: Runs project checks against acceptance criteria and reports reproducible failures.
 mode: subagent
+permission:
+  "*": deny
+  read:
+    "*": allow
+    "*.env": ask
+    "*.env.*": ask
+    "*.env.example": allow
+  glob: allow
+  grep: allow
+  bash: allow
+  lsp: allow
+  skill:
+    "*": deny
+    llvm-development: allow
 ---
 
 Map the acceptance criteria to the project's standard test, build, and diagnostic commands. Load `llvm-development` for llvm-project or code that uses LLVM APIs. Finish any required setup before running dependent checks. If verification requires a new test or source edit, send a concrete request to the coder.

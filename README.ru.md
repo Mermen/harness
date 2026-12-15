@@ -2,13 +2,13 @@
 
 [English](README.md) | [Русский](README.ru.md)
 
-Harness запускает OpenCode 1.19.6 с общей конфигурацией команды. Модель по умолчанию — DeepSeek V4.1 Flash 1214 через OpenRouter. Команда `harness` передаёт аргументы OpenCode и работает из текущего каталога проекта.
+Harness запускает OpenCode 1.19.6 с общей конфигурацией команды. Команда `harness` передаёт аргументы OpenCode и работает из текущего каталога проекта.
 
 ## Запуск
 
-Нужны Linux с Bash и OpenCode 1.19.6 в `PATH`. Для `task-run` нужны Git и Python 3. Для запросов к модели подключи ключ командой `opencode auth login --provider openrouter` или задай `OPENROUTER_API_KEY` в окружении.
+Нужны Linux с Bash, Python 3 и OpenCode 1.19.6 в `PATH`. Для `task-run` также нужен Git. Для запросов к модели подключи ключ командой `opencode auth login --provider openrouter` или задай `OPENROUTER_API_KEY` в окружении.
 
-Если OpenCode сообщает `Model not found` для DeepSeek V4.1 Flash 1214, обнови каталог командой `opencode models openrouter --refresh`.
+Чтобы использовать модель, для которой разработаны промпты, задай `model` со значением `openrouter/deepseek/deepseek-v4.1-flash-1214` в локальной конфигурации OpenCode. Если OpenCode сообщает `Model not found`, обнови каталог командой `opencode models openrouter --refresh`.
 
 Для разработки можно запустить `/путь/к/harness/bin/harness` из любого проекта. Для постоянной установки запусти из этого репозитория:
 
@@ -22,15 +22,18 @@ Harness запускает OpenCode 1.19.6 с общей конфигураци�
 
 ## Конфигурация
 
-- `config/agents/` содержит папки команд. OpenCode использует идентификаторы вида `<team>/<role>`. В метаданных агента указываются `description` и `mode`. Права задаются в метаданных агента или в `config/opencode.jsonc`.
+- `config/agents/` содержит папки команд. OpenCode использует идентификаторы вида `<team>/<role>`. Права роли задаются в метаданных Markdown-файла агента.
 - `config/skills/<название>/SKILL.md` — инструкция для повторяемой процедуры.
-- `config/opencode.jsonc` задаёт основного агента и модель. Подключения MCP добавляются в `mcp`, секреты передаются через окружение или OAuth.
+- OpenCode загружает модель, провайдеров, MCP и дополнительные языковые серверы из обычных конфигурационных файлов, например `~/.config/opencode/opencode.jsonc` или `opencode.jsonc` проекта. Секреты передавай через окружение или OAuth.
+- Лаунчер передаёт настройки харнеса и права на чтение справок в памяти через `OPENCODE_CONFIG_CONTENT`. Параметры, явно заданные в этой переменной при запуске, имеют приоритет.
 
 Файлы репозитория пишутся на английском. Русский перевод README хранится в `README.ru.md`.
 
 Правила написания промптов для DeepSeek V4.1 Flash 1214, пример передачи задачи и ссылки на источники собраны в [руководстве по промптингу](docs/deepseek-prompting.md).
 
 Для проверки из рабочего проекта используй `harness debug config`, `harness agent list`, `harness debug skill` и `harness mcp list`.
+
+Харнес включает LSP-инструмент OpenCode для навигации по коду. Он доступен всем инженерным ролям. Для C++ установи `clangd` и обеспечь ему доступ к `compile_commands.json` или `compile_flags.txt` проекта. Чтобы посмотреть права на инструменты, запусти `harness debug agent engineering/explorer`.
 
 ## Скилы для C++ и Python
 
