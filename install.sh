@@ -40,7 +40,7 @@ if [[ ! -d $release ]]; then
   mkdir -- "$release_stage/release"
   cp -R -- "$root/bin" "$release_stage/release/"
   mkdir -- "$release_stage/release/config"
-  cp -R -- "$root/config/agents" "$root/config/skills" "$root/config/tools" "$root/config/.gitignore" \
+  cp -R -- "$root/config/agents" "$root/config/plugins" "$root/config/skills" "$root/config/tools" "$root/config/.gitignore" \
     "$release_stage/release/config/"
   (
     cd -- "$release_stage/release"
@@ -51,6 +51,7 @@ fi
 
 if [[ ! -x "$release/bin/harness" || ! -s "$release/bin/task_runner.py" ||
       ! -s "$release/bin/runtime_config.py" || ! -s "$release/config/tools/save_task.js" ||
+      ! -s "$release/config/plugins/autonomous-permissions.js" ||
       ! -s "$release/SHA256SUMS" ]] ||
    ! (cd -- "$release" && sha256sum --quiet --strict --check SHA256SUMS); then
   printf 'Release %s is incomplete or damaged: %s\n' "$version" "$release" >&2

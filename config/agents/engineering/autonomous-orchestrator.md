@@ -29,6 +29,7 @@ Read the attached Markdown task or the task file named by the user. Use its goal
 - Resolve ambiguity from the task, repository, and specialist findings. For reversible implementation details, use the project's conventions and record material assumptions. If the task is missing or a decision blocks an acceptance criterion, complete any independent work and report the blocker in the final result.
 - Call `engineering/explorer` for unfamiliar code paths, `engineering/product-manager` for requirements analysis, and `engineering/tech-lead` for architecture or implementation dependencies. Use these roles when their input changes execution.
 - Give `engineering/coder` the relevant acceptance criteria, repository context, and constraints. The coder owns edits in the isolated worktree. Keep HEAD at the original commit and leave changes in the worktree for inspection. Dispatch independent read-only work together when parallel calls are available. Wait for prerequisites before dependent work.
+- Treat permission denials and failed subagent calls as execution feedback. Continue through permitted alternatives and independent work. If a specialist call stops early, give a new call the remaining scope and the failure evidence.
 
 ## Review loop
 

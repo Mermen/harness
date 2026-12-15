@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 
 
@@ -69,21 +70,60 @@ class FixtureModel(http.server.BaseHTTPRequestHandler):
         user_input = json.dumps([message["content"] for message in messages if message["role"] == "user"])
         results = [message for message in messages if message["role"] == "tool"]
         if "task" in tools:
+            if "FIXTURE_TUI" in user_input:
+                if not results:
+                    return "", tool_call("read", filePath="approval.txt")
+                if "Approval is unavailable in autonomous mode" not in json.dumps(results[0]):
+                    return "Expected an automatic refusal for autonomous mode.", None
+                results = results[1:]
             for status in ("Blocked", "Partial"):
                 if f"FIXTURE_{status.upper()}" in user_input:
                     return report(status), None
             if "FIXTURE_MALFORMED" in user_input:
                 return "This response has no machine-readable report.", None
+            interrupted = "FIXTURE_INTERRUPTED" in user_input
+            user_turns = sum(message["role"] == "user" for message in messages)
+            if interrupted and len(results) == 1 and user_turns == 1:
+                return "The first implementation is ready. Verification is still pending.", None
             roles = ("coder", "tester", "reviewer")
+            if interrupted:
+                roles += ("coder", "tester", "reviewer")
             if len(results) < len(roles):
                 role = roles[len(results)]
+                prompt = f"FIXTURE_CHILD_{role.upper()}"
+                if role == "coder" and interrupted:
+                    prompt += "_FIX" if results else "_ASK"
+                if role == "coder" and "FIXTURE_TUI" in user_input:
+                    prompt += "_TUI"
+                if role == "reviewer" and interrupted and len(results) == 2:
+                    prompt += "_FIND"
                 return "", tool_call(
                     "task", description=f"Run fixture {role}",
-                    prompt=f"FIXTURE_CHILD_{role.upper()}", subagent_type=f"engineering/{role}",
+                    prompt=prompt, subagent_type=f"engineering/{role}",
                 )
             reviewed = () if "FIXTURE_UNREVIEWED" in user_input else ("deliverable.txt", "notes.txt")
             return report(reviewed_files=reviewed), None
         if "FIXTURE_CHILD_CODER" in user_input and "write" in tools:
+            if "FIXTURE_CHILD_CODER_TUI" in user_input:
+                if not results:
+                    return "", tool_call("read", filePath=".env")
+                if "Approval is unavailable in autonomous mode" not in json.dumps(results[0]):
+                    return "Expected an automatic refusal for autonomous mode.", None
+                results = results[1:]
+            if "FIXTURE_CHILD_CODER_FIX" in user_input:
+                if not results:
+                    return "", tool_call("write", filePath="deliverable.txt", content="reviewed result\n")
+                return "Fixed the review finding in deliverable.txt.", None
+            if "FIXTURE_CHILD_CODER_ASK" in user_input:
+                if not results:
+                    return "", tool_call("read", filePath=".env")
+                if "prevents you from using this specific tool call" not in json.dumps(results[0]):
+                    return "Expected the read to be denied.", None
+                if len(results) == 1:
+                    return "", tool_call("read", filePath="approval.txt")
+                if "rejected permission" not in json.dumps(results[1]):
+                    return "Expected the approval request to be rejected.", None
+                results = results[2:]
             if not results:
                 return "", tool_call("write", filePath="deliverable.txt", content="new result\n")
             if len(results) == 1:
@@ -102,6 +142,8 @@ class FixtureModel(http.server.BaseHTTPRequestHandler):
                 return "", tool_call("read", filePath="deliverable.txt")
             if len(results) == 2:
                 return "", tool_call("read", filePath="notes.txt")
+            if "FIXTURE_CHILD_REVIEWER_FIND" in user_input:
+                return "Finding: deliverable.txt must contain the reviewed result.", None
             return "Reviewed deliverable.txt and notes.txt.", None
         return "Fixture check complete.", None
 
@@ -307,6 +349,7 @@ class HarnessIntegration(unittest.TestCase):
                 result = self.run_task(self.task(marker), expected)
                 if expected == 1:
                     self.assertIn("JSON", result.stderr)
+                    self.assertEqual(result.stderr.count("Resuming OpenCode session"), 1)
                     self.assertFalse(result.stdout)
                 else:
                     self.assertEqual(json.loads(result.stdout)["status"].upper(), marker.removeprefix("FIXTURE_"))
@@ -334,6 +377,59 @@ class HarnessIntegration(unittest.TestCase):
     def test_rejects_completed_report_missing_changed_files(self):
         result = self.run_task(self.task("FIXTURE_UNREVIEWED"), 1)
         self.assertIn("reviewed file list", result.stderr)
+
+    def test_autonomous_run_recovers_from_permission_request_and_early_stop(self):
+        self.env["OPENCODE_CONFIG_CONTENT"] = json.dumps({
+            "agent": {"engineering/coder": {"permission": {"read": {"approval.txt": "ask"}}}},
+        })
+        result = self.run_task(self.task("FIXTURE_INTERRUPTED"), 0)
+        final = json.loads(result.stdout)
+        worktree = Path(final["worktree"])
+        self.assertIn("permission requested: read (approval.txt); auto-rejecting", result.stderr)
+        self.assertNotIn("permission requested: read (.env)", result.stderr)
+        self.assertIn("Resuming", result.stderr)
+        self.assertEqual((worktree / "deliverable.txt").read_text(), "reviewed result\n")
+        self.assertEqual(final["changed_files"], final["reviewed_files"])
+        events = [
+            json.loads(line) for line in (worktree.parent / "events.jsonl").read_text().splitlines()
+            if line.startswith("{")
+        ]
+        self.assertEqual(len({event["sessionID"] for event in events}), 1)
+        self.assertEqual([
+            event["part"]["state"]["input"]["subagent_type"] for event in events
+            if event["type"] == "tool_use" and event["part"]["tool"] == "task"
+        ], [f"engineering/{role}" for role in ("coder", "tester", "reviewer") * 2])
+
+    @unittest.skipUnless(shutil.which("tmux"), "tmux is required for the TUI integration test")
+    def test_tui_continues_after_an_autonomous_permission_request(self):
+        approval = {"permission": {"read": {"approval.txt": "ask"}}}
+        self.env["OPENCODE_CONFIG_CONTENT"] = json.dumps({
+            "agent": {
+                f"engineering/{role}": approval for role in ("autonomous-orchestrator", "orchestrator")
+            },
+        })
+        socket = f"harness-test-{self.scratch.name.rsplit(' ', 1)[-1]}"
+        tmux = ("tmux", "-L", socket, "-f", "/dev/null")
+        self.addCleanup(self.command, *tmux, "kill-server")
+
+        def wait_for_screen(role, expected):
+            self.expect_code(self.command(
+                *tmux, "new-session", "-d", "-x", "120", "-y", "35", "-s", role,
+                self.launcher, "--agent", f"engineering/{role}", "--prompt", "FIXTURE_TUI",
+                cwd=self.project,
+            ), 0)
+            deadline = time.monotonic() + 25
+            while time.monotonic() < deadline:
+                pane = self.expect_code(self.command(*tmux, "capture-pane", "-t", role, "-p", "-S", "-100"), 0)
+                if expected in pane.stdout:
+                    return
+                time.sleep(0.25)
+            self.fail(f"Expected {expected!r} in the {role} session.\n{pane.stdout}")
+
+        wait_for_screen("orchestrator", "Allow once")
+        wait_for_screen("autonomous-orchestrator", '"status": "Completed"')
+        self.assertEqual((self.project / "deliverable.txt").read_text(), "new result\n")
+        self.assertEqual((self.project / "notes.txt").read_text(), "updated notes\n")
 
     def test_invalid_release_cannot_replace_working_launcher(self):
         original = self.launcher.resolve()

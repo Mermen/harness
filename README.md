@@ -71,6 +71,10 @@ Each run snapshots the task file and creates a separate Git worktree from the cu
 
 The autonomous orchestrator delegates implementation to the coder and verification to the tester and reviewer. Review covers modified and deleted files and new files that Git does not ignore. The final JSON report goes to stdout. Exit code `0` means `Completed`, `3` means `Partial`, and `4` means `Blocked`. Code `1` indicates an execution or report validation error, and `2` indicates an input error.
 
+`task-run` runs without interactive approvals. It denies the team's sensitive-file and external-directory approval rules, and OpenCode automatically rejects approval requests that still arise. If the run ends without a valid final report, the launcher attempts one continuation in the same session and worktree. A second invalid report is an execution error.
+
+In the TUI, open `/agents`, select `engineering/autonomous-orchestrator`, and ask it to execute a task file. Harness automatically rejects permission requests for the selected agent and its subagents with feedback to continue through permitted alternatives. Other agents retain normal interactive approvals. The TUI works in the current checkout. Use `task-run` for an isolated worktree, report validation, and session recovery.
+
 The command prints the worktree and log paths to stderr. Under `${XDG_DATA_HOME:-$HOME/.local/share}/harness/runs/`, each run keeps its worktree, task snapshot, OpenCode session database, `events.jsonl`, and validated `report.json`. After saving the changes you want to keep, remove a clean run worktree with `git worktree remove`.
 
 ### Subagents

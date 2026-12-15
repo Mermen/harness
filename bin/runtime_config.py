@@ -6,6 +6,7 @@ import sys
 
 
 LANGUAGE_SKILLS = ("cpp-coding", "cpp-ownership", "llvm-development", "python-coding", "python-api")
+TASK_ROLES = ("coder", "explorer", "product-manager", "reviewer", "tech-lead", "tester")
 JSONC_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|//[^\r\n]*|/\*[\s\S]*?\*/')
 JSONC_TRAILING_COMMA = re.compile(r'"(?:\\.|[^"\\])*"|(,)(?=\s*[}\]])')
 
@@ -29,19 +30,20 @@ def merge(defaults, overrides):
     return defaults
 
 
-def harness_config(directory):
+def harness_config(directory, autonomous=False):
     references = {
         skill: str(directory / "skills" / skill / "references" / "*")
         for skill in LANGUAGE_SKILLS
     }
-    return {
+    config = {
         "default_agent": "engineering/orchestrator",
         "lsp": {},
         "permission": {"skill": {"grill-me": "deny"}, "save_task": "deny"},
         "agent": {
             "engineering/coder": {
                 "permission": {"external_directory": {
-                    "*": "ask", **dict.fromkeys(references.values(), "allow"),
+                    "*": "deny" if autonomous else "ask",
+                    **dict.fromkeys(references.values(), "allow"),
                 }},
             },
             "engineering/reviewer": {
@@ -52,10 +54,22 @@ def harness_config(directory):
             },
         },
     }
+    if autonomous:
+        # A rejected approval can interrupt a subagent. Apply direct denials instead.
+        for role in TASK_ROLES:
+            agent = config["agent"].setdefault(f"engineering/{role}", {})
+            agent.setdefault("permission", {})["read"] = {
+                "*.env": "deny",
+                "*.env.*": "deny",
+                "*.env.example": "allow",
+            }
+        config["experimental"] = {"continue_loop_on_deny": True}
+    return config
 
 
 def main():
-    config = harness_config(Path(os.environ["OPENCODE_CONFIG_DIR"]))
+    autonomous = sys.argv[1:] == ["task-run"]
+    config = harness_config(Path(os.environ["OPENCODE_CONFIG_DIR"]), autonomous)
     try:
         overrides = parse_overrides(os.environ.get("OPENCODE_CONFIG_CONTENT") or "{}")
     except ValueError as error:

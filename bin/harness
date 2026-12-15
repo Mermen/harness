@@ -18,7 +18,7 @@ fi
 
 export OPENCODE_CONFIG_DIR="$root/config"
 export OPENCODE_EXPERIMENTAL_LSP_TOOL="${OPENCODE_EXPERIMENTAL_LSP_TOOL:-true}"
-OPENCODE_CONFIG_CONTENT=$(python3 "$root/bin/runtime_config.py")
+OPENCODE_CONFIG_CONTENT=$(python3 "$root/bin/runtime_config.py" "${1:-}")
 export OPENCODE_CONFIG_CONTENT
 
 case ${1:-} in
@@ -28,6 +28,7 @@ case ${1:-} in
     ;;
   task-run)
     shift
+    export HARNESS_TASK_RUN=1
     exec python3 "$root/bin/task_runner.py" "$@"
     ;;
   *)

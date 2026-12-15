@@ -41,16 +41,27 @@ def read_task(path, repo):
     return source, task
 
 
-def run_opencode(worktree, task, events_path):
+def run_opencode(worktree, task, events_path, session=None, feedback=None):
     command = [
         "opencode", "run", "--agent", "engineering/autonomous-orchestrator",
-        "--dir", str(worktree), "--format", "json", "--file", str(task), "--",
-        "Execute the attached Markdown task in this isolated Git worktree. "
-        "Return the final task report as JSON.",
+        "--dir", str(worktree), "--format", "json",
     ]
+    if session:
+        command.extend([
+            "--session", session, "--",
+            f"The previous response did not pass task verification. {feedback} "
+            "Resume the original task using the existing worktree and session history. "
+            "Finish any remaining implementation, tests, and review before returning the final JSON report.",
+        ])
+    else:
+        command.extend([
+            "--file", str(task), "--",
+            "Execute the attached Markdown task in this isolated Git worktree. "
+            "Return the final task report as JSON.",
+        ])
     events = []
     env = dict(os.environ, PWD=str(worktree), OPENCODE_DB=str(events_path.with_name("opencode.db")))
-    with events_path.open("w", encoding="utf-8") as log, subprocess.Popen(
+    with events_path.open("a", encoding="utf-8") as log, subprocess.Popen(
         command, cwd=worktree, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         env=env, text=True, encoding="utf-8", errors="replace",
     ) as process:
@@ -140,6 +151,28 @@ def verify_completion(report, files, events):
             raise ValueError("The tester and reviewer must run after the last coder call.")
 
 
+def execute_task(worktree, task, events_path, base):
+    history = []
+    session = feedback = None
+    for attempt in range(2):
+        events = run_opencode(worktree, task, events_path, session, feedback)
+        history.extend(events)
+        if git(worktree, "rev-parse", "HEAD").decode().strip() != base:
+            raise RuntimeError("The worktree HEAD changed during the task.")
+        files = changed_files(worktree)
+        try:
+            report = model_report(events)
+            verify_completion(report, files, history)
+        except ValueError as error:
+            session = next((event["sessionID"] for event in reversed(events) if event.get("sessionID")), None)
+            if attempt or not session:
+                raise
+            feedback = str(error)
+            print(f"Resuming OpenCode session: {feedback}", file=sys.stderr)
+        else:
+            return report, files
+
+
 def main():
     parser = argparse.ArgumentParser(prog="harness task-run")
     parser.add_argument("task", type=Path, help="Markdown task file in the current Git worktree")
@@ -166,12 +199,7 @@ def main():
         print(f"Event log: {run / 'events.jsonl'}", file=sys.stderr)
         if changed_files(worktree):
             raise RuntimeError("The new worktree already contains changes.")
-        events = run_opencode(worktree, snapshot, run / "events.jsonl")
-        if git(worktree, "rev-parse", "HEAD").decode().strip() != base:
-            raise RuntimeError("The worktree HEAD changed during the task.")
-        files = changed_files(worktree)
-        report = model_report(events)
-        verify_completion(report, files, events)
+        report, files = execute_task(worktree, snapshot, run / "events.jsonl", base)
         report.update(task=str(source), base_commit=base, worktree=str(worktree), changed_files=files)
         result = json.dumps(report, ensure_ascii=False, indent=2)
         (run / "report.json").write_text(result + "\n", encoding="utf-8")
