@@ -3,7 +3,45 @@ set -euo pipefail
 
 launcher=$(readlink -f -- "${BASH_SOURCE[0]}")
 root=$(dirname -- "$(dirname -- "$launcher")")
-required_version=1.19.6
+required_version=$(<"$root/bin/opencode-version")
+if [[ ${1:-} == version ]]; then
+  release=${root##*/}
+  if [[ -f $root/VERSION ]]; then release=$(<"$root/VERSION"); fi
+  printf "Harness %s\n" "$release"
+  installed=$(opencode --version 2>/dev/null) || installed=unavailable
+  printf "OpenCode %s (required %s)\n" "$installed" "$required_version"
+  exit 0
+fi
+
+if [[ ${1:-} == doctor ]]; then
+  status=0
+  for tool in opencode python3 git uv; do
+    if ! command -v "$tool" >/dev/null; then
+      printf 'missing required: %s\n' "$tool"
+      status=1
+    elif [[ $tool == opencode ]]; then
+      if version=$(opencode --version) && [[ ${version#v} == "$required_version" ]]; then
+        printf 'ok: OpenCode %s\n' "$version"
+      else
+        printf 'required: OpenCode %s, found %s\n' "$required_version" "$version"
+        status=1
+      fi
+    else
+      printf 'ok: %s\n' "$tool"
+    fi
+  done
+  for tool in darker ruff ty clangd clang-format; do
+    if command -v "$tool" >/dev/null; then
+      printf 'ok: %s\n' "$tool"
+    else
+      printf 'missing optional: %s\n' "$tool"
+    fi
+  done
+  if command -v python3 >/dev/null; then
+    python3 -B "$root/bin/runtime_config.py" --doctor || status=1
+  fi
+  exit "$status"
+fi
 
 if ! command -v opencode >/dev/null; then
   printf 'OpenCode %s is required in PATH.\n' "$required_version" >&2
