@@ -16,6 +16,10 @@ During development, run `/path/to/harness/bin/harness` from any project. To inst
 ./install.sh
 ```
 
+Run `harness doctor` to check the required commands and OpenCode version. Missing optional formatters and language servers are reported separately. The command exits with code `1` for missing requirements.
+
+The installer rejects unexpected files and symbolic links in the packaged trees. The OpenCode dependency directory, package and lock files and the Git MCP virtual environment are excluded from verification.
+
 The installer copies the release to `${XDG_DATA_HOME:-$HOME/.local/share}/harness/releases` and places `harness` in `~/.local/bin`. Add that directory to `PATH` or run `~/.local/bin/harness` directly. Set `HARNESS_BIN_DIR` to choose another launcher directory.
 
 To publish a new local release, increment `VERSION` and run the installer again. The installer checks the release files against a checksum manifest before activation. Installing the same version activates the verified saved copy. To roll back, run `install.sh` from a separate checkout of the desired tag, such as `v0.5.0`.
@@ -83,15 +87,19 @@ Run the task from the same Git worktree.
 harness task-run tasks/my-task.md
 ```
 
+Use `harness task-run tasks/my-task.md --timeout 3600` to limit OpenCode to one hour across all attempts. The value is a positive integer in seconds. By default there is no timeout. On timeout Harness stops the OpenCode process group, exits with code `1`, and keeps the worktree and event log.
+
+For changed files, `Completed` requires each path exactly once in the review list. The latest tester and reviewer calls after the last coder call must both have completed successfully. This checks tool execution. Harness cannot independently verify free-form review conclusions.
+
 Each run snapshots the task file and creates a separate Git worktree from the current `HEAD` commit. Uncommitted edits stay in the original worktree. Commit any changes the task depends on before running it.
 
 The autonomous orchestrator delegates implementation to the coder and verification to the tester and reviewer. Review covers modified and deleted files and new files that Git does not ignore. The final JSON report goes to stdout. Exit code `0` means `Completed`, `3` means `Partial`, and `4` means `Blocked`. Code `1` indicates an execution or report validation error, and `2` indicates an input error.
 
-`task-run` runs without interactive approvals. It denies the team's sensitive-file and external-directory approval rules, and OpenCode automatically rejects approval requests that still arise. If the run ends without a valid final report, the launcher attempts one continuation in the same session and worktree. A second invalid report is an execution error.
+`task-run` runs without interactive approvals. It denies the team's sensitive-file and external-directory approval rules, and OpenCode automatically rejects approval requests that still arise. If the run ends without a valid final report, by default the launcher attempts one continuation in the same session and worktree. A second invalid report is an execution error.
 
 In the TUI, open `/agents`, select `engineering/autonomous-orchestrator`, and ask it to execute a task file. Harness automatically rejects permission requests for the selected agent and its subagents with feedback to continue through permitted alternatives. Other agents retain normal interactive approvals. The TUI works in the current checkout. Use `task-run` for an isolated worktree, report validation, and session recovery.
 
-The command prints the worktree and log paths to stderr. Under `${XDG_DATA_HOME:-$HOME/.local/share}/harness/runs/`, each run keeps its worktree, task snapshot, OpenCode session database, `events.jsonl`, and validated `report.json`. After saving the changes you want to keep, remove a clean run worktree with `git worktree remove`.
+The command prints the worktree and log paths to stderr. Under `${XDG_DATA_HOME:-$HOME/.local/share}/harness/runs/`, each run keeps its worktree, task snapshot, OpenCode session database, `events.jsonl`, and validated `report.json`. Use `task-clean` to remove a run after preserving the changes.
 
 ### Subagents
 
@@ -106,8 +114,55 @@ The command prints the worktree and log paths to stderr. Under `${XDG_DATA_HOME:
 
 ## Harness tests
 
+Run `scripts/check-python` from the repository before submitting Python changes. Install ty and uv, then initialize the Git MCP submodule with `git submodule update --init -- vendor/mcp-servers`. The script synchronizes the locked Git MCP environment for import resolution and runs ty with warnings treated as failures, Ruff lint and a formatting check. If Ruff is absent it uses uvx. The checks cover Harness source, utilities and tests. The external MCP submodule maintains its own project configuration.
+
+Fix diagnostics at the source. Inline suppression comments including `noqa`, `ty: ignore` and `type: ignore` fail the local policy test even when the underlying tool would accept them.
+
 Integration tests run OpenCode 1.19.6 against a local model fixture and require no OpenRouter key.
 
 ```bash
 python3 -B -m unittest discover -s tests -v
 ```
+
+## Managing runs
+
+Use `harness version` to print the Harness and OpenCode versions. See the [work plan](docs/roadmap.md) and [evaluation protocol](docs/evaluation.md).
+
+From the original checkout, replace `run-ID` with the ID returned by `task-run`.
+
+```bash
+harness task-list
+harness task-show run-ID
+harness task-diff run-ID
+harness task-resume run-ID --timeout 1800
+harness task-apply run-ID
+harness task-clean run-ID --dry-run
+harness task-clean run-ID
+```
+
+Resume only unfinished runs. Inspect the patch before applying a completed run. Apply writes to the original working tree without committing. Resolve conflicts manually. Cleanup removes the worktree and run data, including logs and the session database. Preserve evidence before cleanup. Use `task-list` and `task-show` to inspect archived reports without run metadata while the original task file still exists in the checkout. Archives are read-only.
+
+A worktree separates edits. Shell commands still run with your account's permissions. Use a disposable environment for untrusted projects. Task snapshots, logs and databases may contain private content or secrets.
+
+### Optional task contract
+
+Use plain Markdown or put this section in the task. Give each required criterion and command a stable ID.
+
+````markdown
+## Harness contract
+```json
+{"requires_changes":true,"acceptance":{"AC-1":"Reject empty names"},"checks":{"T-1":"python3 -m unittest"}}
+```
+````
+
+Select `--profile standard` (default), `fast` (review optional) or `thorough` (additional exploration and planning). The runner checks report coverage. Independently validate the patch before deployment.
+
+### Limits and retention
+
+Both `task-run` and `task-resume` accept `--idle-timeout 600` (seconds between output lines) and `--max-retries 1` (additional attempts after invalid reports, zero disables them). There is no default inactivity limit. Set limits again on manual resume.
+
+Use `--isolate-writes` with Linux Bubblewrap to mount the host filesystem read-only and allow writes in the run worktree and private runtime directory. The run keeps this option on resume. This changes data and cache paths. Use environment-based credentials and preinstall dependencies. Network access, host reads and inherited environment variables remain available. This mode does not protect secrets.
+
+Preview retention with `harness task-clean --older-than 30 --dry-run`. Omit `--dry-run` to remove eligible completed runs whose metadata was last modified over 30 days ago. Busy runs, ignored files and unapplied changes can prevent deletion. Check stderr for skipped runs.
+
+The launcher builds configuration in `runtime_config.py`. The runner owns process lifetime, `reports.py` validates output and `run_store.py` locks and transfers results through Git. See the [interface reference](docs/interfaces.md).
