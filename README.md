@@ -6,7 +6,7 @@ Harness runs OpenCode 1.19.6 with a shared engineering configuration. The `harne
 
 ## Installation
 
-Use Linux with Bash, Python 3, and OpenCode 1.19.6 in `PATH`. The `task-run` command also requires Git. To use OpenRouter, run `opencode auth login --provider openrouter` or set `OPENROUTER_API_KEY`.
+Use Linux with Bash, Python 3, Git, `uv`, and OpenCode 1.19.6 in `PATH`. To use OpenRouter, run `opencode auth login --provider openrouter` or set `OPENROUTER_API_KEY`.
 
 To use the model the prompts were developed with, set `model` to `openrouter/deepseek/deepseek-v4.1-flash-1214` in your local OpenCode configuration. If OpenCode reports `Model not found`, refresh the catalog with `opencode models openrouter --refresh`.
 
@@ -33,9 +33,25 @@ The [prompting guide](docs/deepseek-prompting.md) covers DeepSeek V4.1 Flash 121
 
 Inspect the effective setup from a project with `harness debug config`, `harness agent list`, `harness debug skill`, or `harness mcp list`.
 
-The launcher enables OpenCode's LSP tool, and every engineering role can use it for code navigation. For C++ projects, install `clangd` and make the project's `compile_commands.json` or `compile_flags.txt` available to it. Inspect the available tool permissions with `harness debug agent engineering/explorer`.
+The launcher enables OpenCode's LSP tool for all engineering roles. Python uses `ty` and C/C++ uses `clangd` by default. Put the corresponding executable in `PATH`. For C++, make the project's `compile_commands.json` or `compile_flags.txt` available to clangd. Inspect the available tool permissions with `harness debug agent engineering/explorer`.
 
 All engineering roles can use OpenCode's `grep`. OpenCode evaluates `read` permissions for direct file reads and `grep` permissions for search expressions, so search results can include files subject to direct-read restrictions.
+
+## Read-only Git MCP
+
+The upstream MCP reference servers are pinned as the `vendor/mcp-servers` Git submodule. The installer initializes it when needed and packages the Git server with its dependency lock. For a fresh development checkout, initialize it with `git submodule update --init` before using `bin/harness`. On the first server launch, `uv` can download the locked dependencies.
+
+Every engineering role can inspect the current Git worktree through `harness_git`. The server offers status, diffs, history, branch and remote information, and a complete list of changed files including nested untracked files. Use the current worktree root for tools with a `repo_path` parameter. In a directory outside Git, the server exposes an empty tool list. Check the connection with `harness mcp list`.
+
+The reviewer uses the Git MCP and the usual inspection tools. Shell access is limited to the coder and tester for implementation, builds, and checks.
+
+## Automatic formatting
+
+OpenCode formats Python and C/C++ source after its edit, write, and patch tools run, including in the TUI and `task-run`. Install Git, `darker[ruff]` 3.0 or later, and `clang-format` for the languages you use. For example, `uv tool install 'darker[ruff]>=3'` installs Darker and Ruff together.
+
+Files present in `HEAD` and tracked in the index are formatted against `HEAD`, including both staged and unstaged changes. Darker uses Ruff for Python and can format the surrounding part of an affected statement. For C/C++, Harness applies only clang-format replacements inside the changed lines. New files, including staged additions, and files outside Git are formatted in full. The formatters use project configuration, such as `ruff.toml`, `pyproject.toml`, or `.clang-format`.
+
+For code written directly by a shell command or generator, the coder runs `python3 "$HARNESS_FORMAT_FILE" -- <file> ...` on the affected source files.
 
 ## C++ and Python skills
 

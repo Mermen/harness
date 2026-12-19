@@ -4,6 +4,8 @@ from pathlib import Path
 import re
 import sys
 
+from format_source import CLANG_EXTENSIONS, PYTHON_EXTENSIONS
+
 
 LANGUAGE_SKILLS = ("cpp-coding", "cpp-ownership", "llvm-development", "python-coding", "python-api")
 TASK_ROLES = ("coder", "explorer", "product-manager", "reviewer", "tech-lead", "tester")
@@ -31,6 +33,7 @@ def merge(defaults, overrides):
 
 
 def harness_config(directory, autonomous=False):
+    root = directory.parent
     references = {
         skill: str(directory / "skills" / skill / "references" / "*")
         for skill in LANGUAGE_SKILLS
@@ -38,6 +41,27 @@ def harness_config(directory, autonomous=False):
     config = {
         "default_agent": "engineering/orchestrator",
         "lsp": {},
+        "mcp": {
+            "harness_git": {
+                "type": "local",
+                "command": [
+                    "uv", "run", "--frozen", "--no-dev", "--project",
+                    str(root / "vendor" / "mcp-servers" / "src" / "git"),
+                    "python", "-B", str(root / "bin" / "git_mcp.py"),
+                ],
+                "timeout": 30000,
+            },
+        },
+        "formatter": {
+            # OpenCode 1.19.6 runs every matching formatter.
+            "ruff": {"disabled": True},
+            "uv": {"disabled": True},
+            "clang-format": {"disabled": True},
+            "harness-source": {
+                "command": ["python3", str(root / "bin" / "format_source.py"), "$FILE"],
+                "extensions": PYTHON_EXTENSIONS + CLANG_EXTENSIONS,
+            },
+        },
         "permission": {"skill": {"grill-me": "deny"}, "save_task": "deny"},
         "agent": {
             "engineering/coder": {

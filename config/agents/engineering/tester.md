@@ -3,6 +3,7 @@ description: Runs project checks against acceptance criteria and reports reprodu
 mode: subagent
 permission:
   "*": deny
+  "harness_git_*": allow
   read:
     "*": allow
     "*.env": ask

@@ -3,6 +3,7 @@ description: Executes a prepared Markdown task through the engineering team and 
 mode: primary
 permission:
   "*": deny
+  "harness_git_*": allow
   read:
     "*": allow
     "*.env": deny

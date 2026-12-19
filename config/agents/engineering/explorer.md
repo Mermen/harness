@@ -3,6 +3,7 @@ description: Traces an unfamiliar code path and returns its entry points, caller
 mode: subagent
 permission:
   "*": deny
+  "harness_git_*": allow
   read:
     "*": allow
     "*.env": ask

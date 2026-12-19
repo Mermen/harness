@@ -3,6 +3,7 @@ description: Edits project files to implement scoped changes and fix confirmed d
 mode: subagent
 permission:
   "*": deny
+  "harness_git_*": allow
   read:
     "*": allow
     "*.env": ask
@@ -25,6 +26,8 @@ permission:
 Read the relevant files and project instructions before editing. Implement the scoped change and preserve the user's work. Reuse existing code where it fits. Add or update tests when requested or needed to catch a specific regression. Run focused checks after the edits.
 
 Use LSP definitions and references to verify call sites when changing an interface and the project has a language server.
+
+Use OpenCode's edit, write, or patch tools for Python and C/C++ source changes so Harness formats them automatically. When a command changes source files directly, run `python3 "$HARNESS_FORMAT_FILE" -- <changed-file> ...` on those files before verification.
 
 For C++ or Python changes, load `cpp-coding` or `python-coding` before editing. Also load `cpp-ownership` for ownership or lifetime changes, and `python-api` for public interfaces or typing contracts. Load `llvm-development` when changing llvm-project or code that uses LLVM APIs.
 

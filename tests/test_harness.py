@@ -1,11 +1,14 @@
 import concurrent.futures
+import errno
 import http.server
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import threading
 import time
 import unittest
@@ -131,13 +134,14 @@ class FixtureModel(http.server.BaseHTTPRequestHandler):
             return "Changed deliverable.txt and notes.txt.", None
         if "FIXTURE_CHILD_TESTER" in user_input and "bash" in tools and not results:
             return "", tool_call("bash", command="test -s deliverable.txt", description="Check the result")
-        if "FIXTURE_CHILD_REVIEWER" in user_input and "bash" in tools:
+        if "FIXTURE_CHILD_REVIEWER" in user_input:
+            if "bash" in tools or "harness_git_git_changed_files" not in tools:
+                return "Unexpected tools for the reviewer.", None
             if not results:
-                return "", tool_call(
-                    "bash",
-                    command="git --no-pager status --porcelain=v1 --untracked-files=all --no-renames",
-                    description="Inventory the task changes",
-                )
+                return "", tool_call("harness_git_git_changed_files")
+            inventory = json.dumps(results[0])
+            if not all(name in inventory for name in ("deliverable.txt", "notes.txt")):
+                return "The Git MCP inventory is incomplete.", None
             if len(results) == 1:
                 return "", tool_call("read", filePath="deliverable.txt")
             if len(results) == 2:
@@ -163,7 +167,19 @@ class HarnessIntegration(unittest.TestCase):
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="harness test ")
-        self.addCleanup(temporary.cleanup)
+
+        def cleanup_scratch():
+            # OpenCode can still finish writing a snapshot while tmux closes.
+            for attempt in range(10):
+                try:
+                    temporary.cleanup()
+                    return
+                except OSError as error:
+                    if error.errno != errno.ENOTEMPTY or attempt == 9:
+                        raise
+                    time.sleep(0.1)
+
+        self.addCleanup(cleanup_scratch)
         self.scratch = Path(temporary.name)
         test_home = self.scratch / "opencode-home"
         test_home.mkdir()
@@ -186,6 +202,9 @@ class HarnessIntegration(unittest.TestCase):
             OPENCODE_TEST_HOME=str(test_home),
             OPENCODE_DISABLE_MODELS_FETCH="true",
             NPM_CONFIG_OFFLINE="true",
+            UV_CACHE_DIR=os.environ.get("UV_CACHE_DIR") or str(
+                Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "uv"
+            ),
         )
         self.env.pop("OPENCODE_CONFIG", None)
         self.env.pop("OPENCODE_CONFIG_CONTENT", None)
@@ -236,11 +255,103 @@ class HarnessIntegration(unittest.TestCase):
             self.command(self.launcher, "task-run", task, cwd=cwd or self.project), expected
         )
 
+    def test_edit_formats_source_using_the_git_diff_or_the_full_file(self):
+        examples = (
+            (".py", "darker", "old=  [1,2]", "new=1", "new= [3,4]", "old = [1, 2]", "new = [3, 4]"),
+            (".cpp", "clang-format", "int old=  1;", "int value=2;", "int value=  3;", "int old = 1;", "int value = 3;"),
+        )
+        available = [example for example in examples if shutil.which(example[1])]
+        if not available:
+            self.skipTest("Darker or clang-format is required for the formatting integration test")
+        outside = self.scratch / "without git"
+        outside.mkdir()
+        (self.project / ".clang-format").write_text("BasedOnStyle: LLVM\n")
+        (self.project / "ruff.toml").write_text("line-length = 80\n")
+
+        def source_tool(project, tool, name, **arguments):
+            self.expect_code(self.command(
+                self.launcher, "debug", "agent", "engineering/coder", "--tool", tool,
+                "--params", json.dumps({"filePath": name, **arguments}), cwd=project,
+            ), 0)
+
+        for extension, _, old, baseline, edit, formatted_old, formatted_edit in available:
+            with self.subTest(extension=extension):
+                name = f"tracked file{extension}"
+                tracked = self.project / name
+                tracked.write_text(f"{old}\n\n\n{baseline}\n")
+                self.expect_code(self.command("git", "add", "--", name, cwd=self.project), 0)
+                self.expect_code(self.command(
+                    "git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                    "commit", "-qm", "Add tracked source", cwd=self.project,
+                ), 0)
+                source_tool(self.project, "edit", name, oldString=baseline, newString=edit)
+                self.assertEqual(tracked.read_text(), f"{old}\n\n\n{formatted_edit}\n")
+
+                tracked.write_text(f"{old}\n\n\n{edit}\n")
+                self.expect_code(self.command("git", "add", "--", name, cwd=self.project), 0)
+                source_tool(self.project, "write", name, content=tracked.read_text())
+                self.assertEqual(tracked.read_text(), f"{old}\n\n\n{formatted_edit}\n")
+
+                new_name = f"new file{extension}"
+                (outside / new_name).write_text(f"{old}\n{baseline}\n")
+                for directory in (self.project, outside):
+                    source_tool(directory, "write", new_name, content=f"{old}\n{edit}\n")
+                    self.assertEqual((directory / new_name).read_text(), f"{formatted_old}\n{formatted_edit}\n")
+
+                self.expect_code(self.command("git", "add", "--", new_name, cwd=self.project), 0)
+                source_tool(self.project, "write", new_name, content=f"{old}\n{edit}\n")
+                self.assertEqual((self.project / new_name).read_text(), f"{formatted_old}\n{formatted_edit}\n")
+
     def test_rejects_task_from_another_repository(self):
         other = self.repository("other")
         result = self.run_task(self.task("FIXTURE_BLOCKED"), 2, cwd=other)
         self.assertIn("same Git worktree", result.stderr)
         self.assertFalse((self.scratch / "data" / "harness" / "runs").exists())
+
+    def test_git_mcp_exposes_read_only_tools_in_the_current_worktree(self):
+        other = self.repository("another project")
+        nested = self.project / "untracked"
+        nested.mkdir()
+        (nested / "new.txt").write_text("new path\n")
+        (self.project / "notes.txt").unlink()
+        release = self.launcher.resolve().parents[1]
+        script = textwrap.dedent("""
+            import asyncio
+            import sys
+            from mcp import ClientSession, StdioServerParameters, stdio_client
+            from mcp.shared.exceptions import MCPError
+
+            async def check():
+                server = StdioServerParameters(
+                    command=sys.executable, args=["-B", sys.argv[1]], cwd=sys.argv[2],
+                )
+                async with stdio_client(server) as (reader, writer), ClientSession(reader, writer) as session:
+                    await session.initialize()
+                    tools = (await session.list_tools()).tools
+                    assert {tool.name for tool in tools} == {
+                        "git_status", "git_diff", "git_diff_staged", "git_diff_unstaged",
+                        "git_diff_summary", "git_log", "git_show", "git_branch", "git_remote",
+                        "git_changed_files",
+                    }
+                    assert all(tool.annotations.read_only_hint for tool in tools)
+                    result = await session.call_tool("git_changed_files", {})
+                    assert result.structured_content == {"result": ["notes.txt", "untracked/new.txt"]}
+                    try:
+                        await session.call_tool("git_add", {"repo_path": sys.argv[3], "files": ["."]})
+                    except MCPError as error:
+                        assert error.error.code == -32602
+                    else:
+                        raise AssertionError("The server accepted a write tool")
+                    foreign = await session.call_tool("git_status", {"repo_path": sys.argv[4]})
+                    assert foreign.is_error, foreign
+
+            asyncio.run(check())
+        """)
+        self.expect_code(self.command(
+            "uv", "run", "--frozen", "--no-dev", "--project", release / "vendor/mcp-servers/src/git",
+            "python", "-B", "-c", script, release / "bin/git_mcp.py", nested, self.project, other,
+            cwd=self.project,
+        ), 0)
 
     @unittest.skipUnless(shutil.which("clangd"), "clangd is required for the LSP integration test")
     def test_engineering_agents_can_find_a_cpp_definition(self):
@@ -261,6 +372,32 @@ class HarnessIntegration(unittest.TestCase):
                 ), 0)
                 self.assertIn(header.as_uri(), json.loads(result.stdout)["result"]["output"])
 
+    @unittest.skipUnless(shutil.which("ty"), "ty is required for the Python LSP integration test")
+    def test_python_definition_uses_ty(self):
+        executable = shutil.which("ty")
+        command = self.launcher.parent / "ty"
+        invocation = self.scratch / "ty-invocation"
+        command.write_text(
+            "#!/bin/sh\n"
+            f"printf '%s\\n' \"$@\" > {shlex.quote(str(invocation))}\n"
+            f"exec {shlex.quote(executable)} \"$@\"\n"
+        )
+        command.chmod(0o755)
+        self.env["PATH"] = os.pathsep.join((str(command.parent), self.env["PATH"]))
+        self.env.pop("OPENCODE_EXPERIMENTAL_LSP_TY", None)
+        definitions = self.project / "definitions.py"
+        definitions.write_text("def sentinel() -> int:\n    return 7\n")
+        (self.project / "sample.py").write_text("from definitions import sentinel\nresult = sentinel()\n")
+        (self.project / "pyproject.toml").write_text("[tool.ty]\n")
+        result = self.expect_code(self.command(
+            self.launcher, "debug", "agent", "engineering/coder", "--tool", "lsp",
+            "--params", json.dumps({
+                "operation": "goToDefinition", "filePath": "sample.py", "line": 2, "character": 10,
+            }), cwd=self.project,
+        ), 0)
+        self.assertIn(definitions.as_uri(), json.loads(result.stdout)["result"]["output"])
+        self.assertEqual(invocation.read_text().splitlines(), ["server"])
+
     def test_engineering_agent_tools_match_role_permissions(self):
         for definition in sorted((ROOT / "config/agents/engineering").glob("*.md")):
             with self.subTest(agent=definition.stem):
@@ -271,11 +408,12 @@ class HarnessIntegration(unittest.TestCase):
                 agent = json.loads(result.stdout)
                 tools = agent["tools"]
                 self.assertIn({"permission": "*", "action": "deny", "pattern": "*"}, agent["permission"])
+                self.assertIn({"permission": "harness_git_*", "action": "allow", "pattern": "*"}, agent["permission"])
                 self.assertTrue(tools["lsp"])
                 self.assertEqual(tools["write"], definition.stem == "coder")
                 self.assertEqual(tools["save_task"], definition.stem == "task-creator")
                 self.assertTrue(tools["grep"])
-                self.assertEqual(tools["bash"], definition.stem in {"coder", "tester", "reviewer"})
+                self.assertEqual(tools["bash"], definition.stem in {"coder", "tester"})
                 self.assertEqual(tools["task"], definition.stem in {"orchestrator", "autonomous-orchestrator"})
 
     def test_task_creator_saves_tasks_without_git_and_rejects_symbolic_links(self):
@@ -370,6 +508,7 @@ class HarnessIntegration(unittest.TestCase):
             self.assertEqual((worktree / "notes.txt").read_text(), "updated notes\n")
             self.assertEqual(json.loads((worktree.parent / "report.json").read_text()), final)
             self.assertTrue((worktree.parent / "opencode.db").is_file())
+            self.assertIn("Reviewed deliverable.txt and notes.txt.", (worktree.parent / "events.jsonl").read_text())
         self.assertEqual(len(worktrees), 2)
         self.assertEqual((self.project / "notes.txt").read_text(), "uncommitted user notes\n")
         self.assertFalse((self.project / "deliverable.txt").exists())
@@ -437,6 +576,8 @@ class HarnessIntegration(unittest.TestCase):
         source.mkdir()
         shutil.copytree(ROOT / "bin", source / "bin")
         shutil.copytree(ROOT / "config", source / "config")
+        git_source = Path("vendor/mcp-servers/src/git")
+        shutil.copytree(ROOT / git_source, source / git_source, ignore=shutil.ignore_patterns(".venv", "__pycache__"))
         shutil.copy2(ROOT / "install.sh", source)
         version_file = source / "VERSION"
         version_file.write_text("9.0.0\n")

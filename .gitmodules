@@ -1,0 +1,3 @@
+[submodule "vendor/mcp-servers"]
+	path = vendor/mcp-servers
+	url = https://github.com/modelcontextprotocol/servers.git

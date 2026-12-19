@@ -3,6 +3,7 @@ description: Turns a conversation with the user into a Markdown task ready for a
 mode: primary
 permission:
   "*": deny
+  "harness_git_*": allow
   read:
     "*": allow
     "*.env": ask

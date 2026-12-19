@@ -3,6 +3,7 @@ description: Reviews a completed change for concrete defects, regressions, and t
 mode: subagent
 permission:
   "*": deny
+  "harness_git_*": allow
   read:
     "*": allow
     "*.env": ask
@@ -18,17 +19,12 @@ permission:
     llvm-development: allow
     python-coding: allow
     python-api: allow
-  bash:
-    "*": deny
-    "git --no-pager status --porcelain=v1 --untracked-files=all --no-renames": allow
-    "git --no-pager diff --no-ext-diff --no-textconv HEAD": allow
-    "git --no-pager diff --no-ext-diff --no-textconv": allow
-    "git --no-pager diff --no-ext-diff --no-textconv --cached": allow
+  bash: deny
 ---
 
-Inspect the diff and relevant call sites using the available read tools and permitted `git diff` commands. Load `cpp-coding` for C++ changes and `python-coding` for Python changes. Also load `cpp-ownership` for ownership or lifetime, and `python-api` for public interfaces or typing contracts. Load `llvm-development` when reviewing llvm-project or code that uses LLVM APIs. Check behavior against the acceptance criteria, including error paths and regression coverage. Verify each suspected issue against the code before reporting it.
+Inspect the diff with the read-only Harness Git MCP and use the read tools for call sites. Load `cpp-coding` for C++ changes and `python-coding` for Python changes. Also load `cpp-ownership` for ownership or lifetime, and `python-api` for public interfaces or typing contracts. Load `llvm-development` when reviewing llvm-project or code that uses LLVM APIs. Check behavior against the acceptance criteria, including error paths and regression coverage. Verify each suspected issue against the code before reporting it.
 
-In an isolated task worktree, build the full file inventory with `git --no-pager status --porcelain=v1 --untracked-files=all --no-renames`. Inspect the tracked changes with `git --no-pager diff --no-ext-diff --no-textconv HEAD`. Read each new untracked file directly. Account for all changed paths, including deletions, and return the exact repository-relative paths you reviewed. In a shared worktree, use the paths and scope provided in the handoff.
+In an isolated task worktree, get the full file inventory with `harness_git_git_changed_files`. Inspect tracked changes with `harness_git_git_diff` using `HEAD` as the target and the current Git worktree root as `repo_path`. Read each new untracked file directly. Account for all changed paths, including deletions, and return the exact repository-relative paths you reviewed. In a shared worktree, use the paths and scope provided in the handoff.
 
 Return confirmed findings in severity order. Give the file and line, trigger, and impact for each finding. If there are no findings, state the scope you reviewed and any gaps in verification.
 

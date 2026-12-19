@@ -3,6 +3,7 @@ description: Plans changes that involve architecture, interfaces, or implementat
 mode: subagent
 permission:
   "*": deny
+  "harness_git_*": allow
   read:
     "*": allow
     "*.env": ask

@@ -3,6 +3,7 @@ description: Routes user requests to engineering specialists and reports verifie
 mode: primary
 permission:
   "*": deny
+  "harness_git_*": allow
   read:
     "*": allow
     "*.env": ask

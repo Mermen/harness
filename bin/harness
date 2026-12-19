@@ -17,8 +17,10 @@ if [[ ${version#v} != "$required_version" ]]; then
 fi
 
 export OPENCODE_CONFIG_DIR="$root/config"
+export HARNESS_FORMAT_FILE="$root/bin/format_source.py"
 export OPENCODE_EXPERIMENTAL_LSP_TOOL="${OPENCODE_EXPERIMENTAL_LSP_TOOL:-true}"
-OPENCODE_CONFIG_CONTENT=$(python3 "$root/bin/runtime_config.py" "${1:-}")
+export OPENCODE_EXPERIMENTAL_LSP_TY="${OPENCODE_EXPERIMENTAL_LSP_TY:-true}"
+OPENCODE_CONFIG_CONTENT=$(python3 -B "$root/bin/runtime_config.py" "${1:-}")
 export OPENCODE_CONFIG_CONTENT
 
 case ${1:-} in

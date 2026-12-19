@@ -3,6 +3,7 @@ description: Clarifies ambiguous user behavior, scope, and acceptance criteria.
 mode: subagent
 permission:
   "*": deny
+  "harness_git_*": allow
   read:
     "*": allow
     "*.env": ask
