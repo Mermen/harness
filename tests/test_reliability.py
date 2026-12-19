@@ -105,6 +105,21 @@ class ReliabilityTests(unittest.TestCase):
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
+    def test_extra_plugin_and_symlink_rejected_on_reinstall(self):
+        installer = ROOT / "install.sh"
+        self.command(installer)
+        release = (self.root / "bin/harness").resolve().parents[1]
+        version = (ROOT / "VERSION").read_text().strip()
+        self.assertIn(f"Harness {version}", self.command(self.root / "bin/harness", "version"))
+        plugin = release / "config/plugins/extra.js"
+        plugin.touch()
+        self.command(installer, status=1)
+        plugin.unlink()
+        plugin.symlink_to("autonomous-permissions.js")
+        self.command(installer, status=1)
+        plugin.unlink()
+        self.command(installer)
+
     def test_doctor_detects_permission_and_role_drift(self):
         self.command(ROOT / "install.sh")
         launcher = self.root / "bin/harness"

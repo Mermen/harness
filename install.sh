@@ -35,6 +35,21 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# OpenCode and uv create these dependencies in the installed copy.
+release_manifest() {
+  local generated=(
+    -type d \( -path config/node_modules -o -path vendor/mcp-servers/src/git/.venv \)
+    -o -type f \( -path config/package.json -o -path config/package-lock.json
+    -o -path config/bun.lock -o -path config/bun.lockb \)
+  )
+  find bin config vendor \( "${generated[@]}" \) -prune -o ! -type d -print0 |
+    LC_ALL=C sort -z |
+    while IFS= read -r -d '' file; do
+      [[ -f $file && ! -L $file ]] || return 1
+      printf '%s\0' "$file"
+    done | xargs -0 sha256sum --
+}
+
 if [[ ! -d $release ]]; then
   upstream="$root/vendor/mcp-servers/src/git"
   if [[ ! -f "$upstream/uv.lock" ]]; then
@@ -43,6 +58,7 @@ if [[ ! -d $release ]]; then
   release_stage=$(mktemp -d "$releases/.install.XXXXXX")
   mkdir -- "$release_stage/release"
   cp -R -- "$root/bin" "$release_stage/release/"
+  rm -rf -- "$release_stage/release/bin/__pycache__"
   mkdir -- "$release_stage/release/config"
   cp -R -- "$root/config/agents" "$root/config/plugins" "$root/config/skills" "$root/config/tools" "$root/config/.gitignore" \
     "$release_stage/release/config/"
@@ -51,18 +67,20 @@ if [[ ! -d $release ]]; then
   cp -R -- "$upstream/src" "$upstream/pyproject.toml" "$upstream/uv.lock" "$upstream/README.md" "$upstream/LICENSE" "$bundled_git/"
   (
     cd -- "$release_stage/release"
-    find bin config vendor -type f -print0 | sort -z | xargs -0 sha256sum -- > SHA256SUMS
+    release_manifest > SHA256SUMS
   )
   mv -nT -- "$release_stage/release" "$release"
 fi
 
 if [[ ! -x "$release/bin/harness" || ! -s "$release/bin/task_runner.py" ||
-      ! -s "$release/bin/format_source.py" ||
+      ! -s "$release/bin/format_source.py" || ! -s "$release/bin/opencode-version" ||
+      ! -s "$release/bin/git_helpers.py" || ! -s "$release/bin/run_store.py" ||
+      ! -s "$release/bin/reports.py" ||
       ! -s "$release/bin/git_mcp.py" || ! -s "$release/vendor/mcp-servers/src/git/uv.lock" ||
       ! -s "$release/bin/runtime_config.py" || ! -s "$release/config/tools/save_task.js" ||
       ! -s "$release/config/plugins/autonomous-permissions.js" ||
       ! -s "$release/SHA256SUMS" ]] ||
-   ! (cd -- "$release" && sha256sum --quiet --strict --check SHA256SUMS); then
+   ! (cd -- "$release" && release_manifest | cmp -s SHA256SUMS -); then
   printf 'Release %s is incomplete or damaged: %s\n' "$version" "$release" >&2
   exit 1
 fi

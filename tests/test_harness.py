@@ -381,6 +381,10 @@ class HarnessIntegration(unittest.TestCase):
         self.assertIn("same Git worktree", result.stderr)
         self.assertFalse((self.scratch / "data" / "harness" / "runs").exists())
 
+    def test_reinstall_after_opencode_and_mcp_startup(self):
+        self.expect_code(self.command(self.launcher, "mcp", "list", cwd=self.project), 0)
+        self.expect_code(self.command(ROOT / "install.sh"), 0)
+
     def test_git_mcp_exposes_read_only_tools_in_the_current_worktree(self):
         other = self.repository("another project")
         nested = self.project / "untracked"
