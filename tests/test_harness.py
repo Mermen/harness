@@ -721,6 +721,22 @@ class HarnessIntegration(unittest.TestCase):
             [f"engineering/{role}" for role in ("coder", "tester", "reviewer") * 2],
         )
 
+        run_id = final["run_id"]
+        self.assertEqual(json.loads(cli("task-show", run_id).stdout)["report"], final)
+        self.assertIn("reviewed result", cli("task-diff", run_id).stdout)
+        notes = self.project / "notes.txt"
+        original = notes.read_bytes()
+        notes.write_text("local edits")
+        cli("task-apply", run_id, status=1)
+        self.assertEqual(notes.read_text(), "local edits")
+        self.assertFalse((self.project / "deliverable.txt").exists())
+        notes.write_bytes(original)
+        cli("task-apply", run_id)
+        self.assertEqual((self.project / "deliverable.txt").read_text(), "reviewed result\n")
+        self.assertEqual(notes.read_bytes(), (worktree / "notes.txt").read_bytes())
+        cli("task-clean", run_id)
+        self.assertFalse(worktree.parent.exists())
+
     @unittest.skipUnless(shutil.which("tmux"), "tmux is required for the TUI integration test")
     def test_tui_continues_after_an_autonomous_permission_request(self):
         approval = {"permission": {"read": {"approval.txt": "ask"}}}

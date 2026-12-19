@@ -43,6 +43,12 @@ if [[ ${1:-} == doctor ]]; then
   exit "$status"
 fi
 
+case ${1:-} in
+  task-list|task-show|task-diff|task-apply|task-clean)
+    exec python3 -B "$root/bin/task_runner.py" "$@"
+    ;;
+esac
+
 if ! command -v opencode >/dev/null; then
   printf 'OpenCode %s is required in PATH.\n' "$required_version" >&2
   exit 1
@@ -66,10 +72,9 @@ case ${1:-} in
     shift
     exec opencode --agent engineering/task-creator "$@"
     ;;
-  task-run)
-    shift
+  task-run|task-resume)
     export HARNESS_TASK_RUN=1
-    exec python3 "$root/bin/task_runner.py" "$@"
+    exec python3 -B "$root/bin/task_runner.py" "$@"
     ;;
   *)
     exec opencode "$@"

@@ -51,3 +51,11 @@ Return a single JSON object as the final response. Use these fields.
 ## Temporary files
 
 Use only `tmp/` at the root of the current project or Git worktree for task-generated temporary files. Keep the system `/tmp` directory off limits for writes. When a command accepts a temporary directory, point it to the project's `tmp/`.
+
+## Launcher profiles and contracts
+
+Use the launcher profile from the execution request. Default to standard for interactive execution. Standard follows the review loop above. Thorough requires both explorer and tech-lead before the first coder call, then the standard loop. Fast permits omitting independent review on low-risk edits. Still run the tester. If you skip review, set `reviewed_files` to an empty list and disclose the omission.
+
+When the task contains a `## Harness contract` JSON block, include its exact acceptance and check IDs in the corresponding report entries as `id`. Preserve the exact check commands. If `requires_changes` is true, a clean worktree cannot qualify for Completed.
+
+Ask the tester and reviewer to return one JSON object. The tester supplies `verdict` (passed or failed) and `checks` with commands, statuses and evidence. The reviewer supplies `verdict` (approved or rejected), `unresolved_findings` and `reviewed_files`. Pass concise handoffs covering paths, decisions, checks and risks. Keep the review independent of the coder's conclusions.

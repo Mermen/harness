@@ -85,3 +85,73 @@ class CompletionTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     verify_completion(self.report, ["file"], events)
                 verify_completion(self.report, ["file"], events + [task_event(role)])
+
+
+class ReliabilityTests(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        self.env = dict(
+            os.environ,
+            XDG_DATA_HOME=str(self.root / "data"),
+            HARNESS_BIN_DIR=str(self.root / "bin"),
+            PATH=f"{self.root}:{os.environ['PATH']}",
+        )
+        self.env.pop("OPENCODE_CONFIG_CONTENT", None)
+
+    def command(self, *args, status=0):
+        result = subprocess.run(args, cwd=self.root, env=self.env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
+    def test_doctor_detects_permission_and_role_drift(self):
+        self.command(ROOT / "install.sh")
+        launcher = self.root / "bin/harness"
+        agents = launcher.resolve().parents[1] / "config/agents/engineering"
+        tester = agents / "tester.md"
+        original = tester.read_text()
+        self.command(launcher, "doctor")
+        tester.write_text(original.replace("testing: allow", "testing: deny"))
+        self.command(launcher, "doctor", status=1)
+        tester.write_text(original)
+        (agents / "unknown.md").write_text(original)
+        self.command(launcher, "doctor", status=1)
+
+    def test_doctor_checks_opencode_version(self):
+        launcher = ROOT / "bin/harness"
+        self.assertIn("opencode", self.command(launcher, "doctor").lower())
+        fake = self.root / "opencode"
+        fake.write_text("#!/bin/sh\necho 0.0.0\n")
+        fake.chmod(0o755)
+        self.assertIn("opencode", self.command(launcher, "doctor", status=1).lower())
+
+    def test_timeout_preserves_evidence_and_stops_subprocesses(self):
+        self.command("git", "init")
+        self.command(
+            "git",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.org",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "Base",
+        )
+        (self.root / "task.md").write_text("Example task")
+        fake = self.root / "opencode"
+        fake.write_text("""#!/bin/bash
+echo '{}'
+bash -c 'trap "touch child-stopped; exit" TERM; touch child-started; sleep 5' &
+wait
+""")
+        fake.chmod(0o755)
+        runner = ("python3", ROOT / "bin/task_runner.py", "task-run", "task.md", "--timeout")
+        self.command(*runner, "0", status=2)
+        self.assertIn("timed out", self.command(*runner, "1", status=1).lower())
+        (run,) = (self.root / "data/harness/runs").glob("run-*")
+        self.assertEqual((run / "task.md").read_text(), "Example task")
+        self.assertIn("{}", (run / "events.jsonl").read_text())
+        self.assertTrue((run / "worktree/child-started").exists())
+        self.assertTrue((run / "worktree/child-stopped").exists())

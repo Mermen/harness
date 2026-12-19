@@ -7,7 +7,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp_server_git.server import READ_ONLY, create_server, reports_failures, validate_repo_path
 from mcp_server_git.transport import run
 
-from task_runner import changed_files, git_root
+from git_helpers import changed_files, git_root
 
 
 READ_TOOLS = {
