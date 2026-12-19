@@ -11,8 +11,15 @@ from task_runner import changed_files, git_root
 
 
 READ_TOOLS = {
-    "git_status", "git_diff", "git_diff_staged", "git_diff_unstaged", "git_diff_summary",
-    "git_log", "git_show", "git_branch", "git_remote",
+    "git_status",
+    "git_diff",
+    "git_diff_staged",
+    "git_diff_unstaged",
+    "git_diff_summary",
+    "git_log",
+    "git_show",
+    "git_branch",
+    "git_remote",
 }
 
 
@@ -20,11 +27,13 @@ async def main():
     # Status should leave the index alone, and inspecting a partial clone should stay local.
     os.environ.update(GIT_OPTIONAL_LOCKS="0", GIT_NO_LAZY_FETCH="1", GIT_TERMINAL_PROMPT="0")
     slot = int(os.environ.get("GIT_CONFIG_COUNT", "0"))
-    os.environ.update({
-        f"GIT_CONFIG_KEY_{slot}": "core.fsmonitor",
-        f"GIT_CONFIG_VALUE_{slot}": "false",
-        "GIT_CONFIG_COUNT": str(slot + 1),
-    })
+    os.environ.update(
+        {
+            f"GIT_CONFIG_KEY_{slot}": "core.fsmonitor",
+            f"GIT_CONFIG_VALUE_{slot}": "false",
+            "GIT_CONFIG_COUNT": str(slot + 1),
+        }
+    )
     try:
         root = git_root(Path.cwd())
     except subprocess.CalledProcessError:

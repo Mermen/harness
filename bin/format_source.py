@@ -10,15 +10,32 @@ import xml.etree.ElementTree as ET
 
 PYTHON_EXTENSIONS = (".py", ".pyi")
 CLANG_EXTENSIONS = (
-    ".c", ".cc", ".cpp", ".cxx", ".c++", ".h", ".hh", ".hpp", ".hxx", ".h++", ".ino", ".C", ".H",
+    ".c",
+    ".cc",
+    ".cpp",
+    ".cxx",
+    ".c++",
+    ".h",
+    ".hh",
+    ".hpp",
+    ".hxx",
+    ".h++",
+    ".ino",
+    ".C",
+    ".H",
 )
 HUNK = re.compile(rb"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 
 
 def git(file, *args, check=True):
     return subprocess.run(
-        ["git", "--literal-pathspecs", *args], cwd=file.parent, stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=dict(os.environ, LC_ALL="C"), check=check,
+        ["git", "--literal-pathspecs", *args],
+        cwd=file.parent,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=dict(os.environ, LC_ALL="C"),
+        check=check,
     )
 
 
@@ -59,11 +76,22 @@ def format_python(file, revision):
 
 def format_clang(file, revision):
     if not revision:
-        subprocess.run(["clang-format", "-i", "--", file], cwd=file.parent, stdin=subprocess.DEVNULL, check=True)
+        subprocess.run(
+            ["clang-format", "-i", "--", file], cwd=file.parent, stdin=subprocess.DEVNULL, check=True
+        )
         return
     diff = git(
-        file, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames",
-        "--unified=0", "--inter-hunk-context=0", revision, "--", file.name,
+        file,
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--no-renames",
+        "--unified=0",
+        "--inter-hunk-context=0",
+        revision,
+        "--",
+        file.name,
     ).stdout
     ranges = []
     for start, count in HUNK.findall(diff):
@@ -79,10 +107,16 @@ def format_clang(file, revision):
     spans = [(line_offsets[first - 1], line_offsets[last]) for first, last in ranges]
     output = subprocess.run(
         [
-            "clang-format", "--output-replacements-xml", "--sort-includes=false",
-            f"--assume-filename={file}", *(f"--lines={first}:{last}" for first, last in ranges),
+            "clang-format",
+            "--output-replacements-xml",
+            "--sort-includes=false",
+            f"--assume-filename={file}",
+            *(f"--lines={first}:{last}" for first, last in ranges),
         ],
-        cwd=file.parent, input=original, stdout=subprocess.PIPE, check=True,
+        cwd=file.parent,
+        input=original,
+        stdout=subprocess.PIPE,
+        check=True,
     ).stdout
     # Even with --lines, clang-format can change surrounding whitespace.
     # Apply only replacements within the changed bytes, ignoring unchanged context.
@@ -102,7 +136,7 @@ def format_clang(file, revision):
             for first, last in spans
         ):
             continue
-        chunks.extend((original[cursor:start], new[prefix:len(new) - suffix]))
+        chunks.extend((original[cursor:start], new[prefix : len(new) - suffix]))
         cursor = end
     if chunks:
         result = b"".join([*chunks, original[cursor:]])

@@ -18,17 +18,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def report(status="Completed", reviewed_files=()):
-    return json.dumps({
-        "status": status,
-        "summary": "Task result",
-        "acceptance": [{
-            "criterion": "Return the requested outcome.",
-            "status": {"Completed": "passed", "Partial": "unverified", "Blocked": "blocked"}[status],
-            "evidence": "Integration fixture",
-        }],
-        "checks": [],
-        "reviewed_files": list(reviewed_files),
-    })
+    return json.dumps(
+        {
+            "status": status,
+            "summary": "Task result",
+            "acceptance": [
+                {
+                    "criterion": "Return the requested outcome.",
+                    "status": {"Completed": "passed", "Partial": "unverified", "Blocked": "blocked"}[status],
+                    "evidence": "Integration fixture",
+                }
+            ],
+            "checks": [],
+            "reviewed_files": list(reviewed_files),
+        }
+    )
 
 
 def tool_call(name, **arguments):
@@ -36,7 +40,7 @@ def tool_call(name, **arguments):
 
 
 class FixtureModel(http.server.BaseHTTPRequestHandler):
-    def log_message(self, *_):
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
     def do_POST(self):
@@ -49,10 +53,19 @@ class FixtureModel(http.server.BaseHTTPRequestHandler):
         if tool:
             name, arguments = tool
             previous_calls = sum(item["role"] == "tool" for item in request["messages"])
-            self.chunk(request, {"tool_calls": [{
-                "index": 0, "id": f"call_{name}_{previous_calls}", "type": "function",
-                "function": {"name": name, "arguments": json.dumps(arguments)},
-            }]})
+            self.chunk(
+                request,
+                {
+                    "tool_calls": [
+                        {
+                            "index": 0,
+                            "id": f"call_{name}_{previous_calls}",
+                            "type": "function",
+                            "function": {"name": name, "arguments": json.dumps(arguments)},
+                        }
+                    ]
+                },
+            )
             self.chunk(request, {}, "tool_calls")
         else:
             self.chunk(request, {"content": text})
@@ -61,7 +74,9 @@ class FixtureModel(http.server.BaseHTTPRequestHandler):
 
     def chunk(self, request, delta, reason=None):
         event = {
-            "id": "test", "object": "chat.completion.chunk", "created": 0,
+            "id": "test",
+            "object": "chat.completion.chunk",
+            "created": 0,
             "model": request["model"],
             "choices": [{"index": 0, "delta": delta, "finish_reason": reason}],
         }
@@ -72,6 +87,10 @@ class FixtureModel(http.server.BaseHTTPRequestHandler):
         messages = request["messages"]
         user_input = json.dumps([message["content"] for message in messages if message["role"] == "user"])
         results = [message for message in messages if message["role"] == "tool"]
+        if "save_task" in tools and "FIXTURE_CREATE" in user_input and not results:
+            return "", tool_call(
+                "save_task", slug="recover", mode="create", content="# Test\nFIXTURE_INTERRUPTED\n"
+            )
         if "task" in tools:
             if "FIXTURE_TUI" in user_input:
                 if not results:
@@ -101,8 +120,10 @@ class FixtureModel(http.server.BaseHTTPRequestHandler):
                 if role == "reviewer" and interrupted and len(results) == 2:
                     prompt += "_FIND"
                 return "", tool_call(
-                    "task", description=f"Run fixture {role}",
-                    prompt=prompt, subagent_type=f"engineering/{role}",
+                    "task",
+                    description=f"Run fixture {role}",
+                    prompt=prompt,
+                    subagent_type=f"engineering/{role}",
                 )
             reviewed = () if "FIXTURE_UNREVIEWED" in user_input else ("deliverable.txt", "notes.txt")
             return report(reviewed_files=reviewed), None
@@ -202,30 +223,40 @@ class HarnessIntegration(unittest.TestCase):
             OPENCODE_TEST_HOME=str(test_home),
             OPENCODE_DISABLE_MODELS_FETCH="true",
             NPM_CONFIG_OFFLINE="true",
-            UV_CACHE_DIR=os.environ.get("UV_CACHE_DIR") or str(
-                Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "uv"
-            ),
+            UV_CACHE_DIR=os.environ.get("UV_CACHE_DIR")
+            or str(Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "uv"),
         )
         self.env.pop("OPENCODE_CONFIG", None)
         self.env.pop("OPENCODE_CONFIG_CONTENT", None)
         self.local_config = self.scratch / "config" / "opencode" / "opencode.jsonc"
         self.local_config.parent.mkdir(parents=True)
-        self.local_config.write_text(json.dumps({
-            "$schema": "https://opencode.ai/config.json",
-            "provider": {"fixture": provider},
-            "model": "fixture/fixture-model",
-            "small_model": "fixture/fixture-model",
-            "mcp": {"machine-tool": {"type": "remote", "url": "http://127.0.0.1:1", "enabled": False}},
-            "lsp": {"machine-server": {"disabled": True}},
-        }))
+        self.local_config.write_text(
+            json.dumps(
+                {
+                    "$schema": "https://opencode.ai/config.json",
+                    "provider": {"fixture": provider},
+                    "model": "fixture/fixture-model",
+                    "small_model": "fixture/fixture-model",
+                    "mcp": {
+                        "machine-tool": {"type": "remote", "url": "http://127.0.0.1:1", "enabled": False}
+                    },
+                    "lsp": {"machine-server": {"disabled": True}},
+                }
+            )
+        )
         self.launcher = self.scratch / "bin" / "harness"
         self.expect_code(self.command(ROOT / "install.sh"), 0)
         self.project = self.repository("project")
 
     def command(self, *args, cwd=None):
         return subprocess.run(
-            args, cwd=cwd, env=self.env, stdin=subprocess.DEVNULL,
-            capture_output=True, text=True, timeout=30,
+            args,
+            cwd=cwd,
+            env=self.env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
 
     def expect_code(self, command, status):
@@ -238,10 +269,20 @@ class HarnessIntegration(unittest.TestCase):
         self.expect_code(self.command("git", "init", "-q", cwd=repo), 0)
         (repo / "notes.txt").write_text("baseline notes\n")
         self.expect_code(self.command("git", "add", "notes.txt", cwd=repo), 0)
-        self.expect_code(self.command(
-            "git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
-            "commit", "-qm", "Initial project", cwd=repo,
-        ), 0)
+        self.expect_code(
+            self.command(
+                "git",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "commit",
+                "-qm",
+                "Initial project",
+                cwd=repo,
+            ),
+            0,
+        )
         return repo
 
     def task(self, content):
@@ -258,7 +299,15 @@ class HarnessIntegration(unittest.TestCase):
     def test_edit_formats_source_using_the_git_diff_or_the_full_file(self):
         examples = (
             (".py", "darker", "old=  [1,2]", "new=1", "new= [3,4]", "old = [1, 2]", "new = [3, 4]"),
-            (".cpp", "clang-format", "int old=  1;", "int value=2;", "int value=  3;", "int old = 1;", "int value = 3;"),
+            (
+                ".cpp",
+                "clang-format",
+                "int old=  1;",
+                "int value=2;",
+                "int value=  3;",
+                "int old = 1;",
+                "int value = 3;",
+            ),
         )
         available = [example for example in examples if shutil.which(example[1])]
         if not available:
@@ -269,10 +318,20 @@ class HarnessIntegration(unittest.TestCase):
         (self.project / "ruff.toml").write_text("line-length = 80\n")
 
         def source_tool(project, tool, name, **arguments):
-            self.expect_code(self.command(
-                self.launcher, "debug", "agent", "engineering/coder", "--tool", tool,
-                "--params", json.dumps({"filePath": name, **arguments}), cwd=project,
-            ), 0)
+            self.expect_code(
+                self.command(
+                    self.launcher,
+                    "debug",
+                    "agent",
+                    "engineering/coder",
+                    "--tool",
+                    tool,
+                    "--params",
+                    json.dumps({"filePath": name, **arguments}),
+                    cwd=project,
+                ),
+                0,
+            )
 
         for extension, _, old, baseline, edit, formatted_old, formatted_edit in available:
             with self.subTest(extension=extension):
@@ -280,10 +339,20 @@ class HarnessIntegration(unittest.TestCase):
                 tracked = self.project / name
                 tracked.write_text(f"{old}\n\n\n{baseline}\n")
                 self.expect_code(self.command("git", "add", "--", name, cwd=self.project), 0)
-                self.expect_code(self.command(
-                    "git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
-                    "commit", "-qm", "Add tracked source", cwd=self.project,
-                ), 0)
+                self.expect_code(
+                    self.command(
+                        "git",
+                        "-c",
+                        "user.name=Fixture",
+                        "-c",
+                        "user.email=fixture@example.invalid",
+                        "commit",
+                        "-qm",
+                        "Add tracked source",
+                        cwd=self.project,
+                    ),
+                    0,
+                )
                 source_tool(self.project, "edit", name, oldString=baseline, newString=edit)
                 self.assertEqual(tracked.read_text(), f"{old}\n\n\n{formatted_edit}\n")
 
@@ -296,11 +365,15 @@ class HarnessIntegration(unittest.TestCase):
                 (outside / new_name).write_text(f"{old}\n{baseline}\n")
                 for directory in (self.project, outside):
                     source_tool(directory, "write", new_name, content=f"{old}\n{edit}\n")
-                    self.assertEqual((directory / new_name).read_text(), f"{formatted_old}\n{formatted_edit}\n")
+                    self.assertEqual(
+                        (directory / new_name).read_text(), f"{formatted_old}\n{formatted_edit}\n"
+                    )
 
                 self.expect_code(self.command("git", "add", "--", new_name, cwd=self.project), 0)
                 source_tool(self.project, "write", new_name, content=f"{old}\n{edit}\n")
-                self.assertEqual((self.project / new_name).read_text(), f"{formatted_old}\n{formatted_edit}\n")
+                self.assertEqual(
+                    (self.project / new_name).read_text(), f"{formatted_old}\n{formatted_edit}\n"
+                )
 
     def test_rejects_task_from_another_repository(self):
         other = self.repository("other")
@@ -347,11 +420,26 @@ class HarnessIntegration(unittest.TestCase):
 
             asyncio.run(check())
         """)
-        self.expect_code(self.command(
-            "uv", "run", "--frozen", "--no-dev", "--project", release / "vendor/mcp-servers/src/git",
-            "python", "-B", "-c", script, release / "bin/git_mcp.py", nested, self.project, other,
-            cwd=self.project,
-        ), 0)
+        self.expect_code(
+            self.command(
+                "uv",
+                "run",
+                "--frozen",
+                "--no-dev",
+                "--project",
+                release / "vendor/mcp-servers/src/git",
+                "python",
+                "-B",
+                "-c",
+                script,
+                release / "bin/git_mcp.py",
+                nested,
+                self.project,
+                other,
+                cwd=self.project,
+            ),
+            0,
+        )
 
     @unittest.skipUnless(shutil.which("clangd"), "clangd is required for the LSP integration test")
     def test_engineering_agents_can_find_a_cpp_definition(self):
@@ -360,27 +448,42 @@ class HarnessIntegration(unittest.TestCase):
         call = "int main() { return sentinel(); }"
         (self.project / "sample.cpp").write_text(f'#include "definitions.hpp"\n{call}\n')
         (self.project / "compile_flags.txt").write_text("-std=c++17\n")
-        params = json.dumps({
-            "operation": "goToDefinition", "filePath": "sample.cpp",
-            "line": 2, "character": call.index("sentinel") + 1,
-        })
+        params = json.dumps(
+            {
+                "operation": "goToDefinition",
+                "filePath": "sample.cpp",
+                "line": 2,
+                "character": call.index("sentinel") + 1,
+            }
+        )
         for definition in sorted((ROOT / "config/agents/engineering").glob("*.md")):
             with self.subTest(agent=definition.stem):
-                result = self.expect_code(self.command(
-                    self.launcher, "debug", "agent", f"engineering/{definition.stem}",
-                    "--tool", "lsp", "--params", params, cwd=self.project,
-                ), 0)
+                result = self.expect_code(
+                    self.command(
+                        self.launcher,
+                        "debug",
+                        "agent",
+                        f"engineering/{definition.stem}",
+                        "--tool",
+                        "lsp",
+                        "--params",
+                        params,
+                        cwd=self.project,
+                    ),
+                    0,
+                )
                 self.assertIn(header.as_uri(), json.loads(result.stdout)["result"]["output"])
 
-    @unittest.skipUnless(shutil.which("ty"), "ty is required for the Python LSP integration test")
     def test_python_definition_uses_ty(self):
         executable = shutil.which("ty")
+        if executable is None:
+            self.skipTest("ty is required for the Python LSP integration test")
         command = self.launcher.parent / "ty"
         invocation = self.scratch / "ty-invocation"
         command.write_text(
             "#!/bin/sh\n"
             f"printf '%s\\n' \"$@\" > {shlex.quote(str(invocation))}\n"
-            f"exec {shlex.quote(executable)} \"$@\"\n"
+            f'exec {shlex.quote(executable)} "$@"\n'
         )
         command.chmod(0o755)
         self.env["PATH"] = os.pathsep.join((str(command.parent), self.env["PATH"]))
@@ -389,43 +492,78 @@ class HarnessIntegration(unittest.TestCase):
         definitions.write_text("def sentinel() -> int:\n    return 7\n")
         (self.project / "sample.py").write_text("from definitions import sentinel\nresult = sentinel()\n")
         (self.project / "pyproject.toml").write_text("[tool.ty]\n")
-        result = self.expect_code(self.command(
-            self.launcher, "debug", "agent", "engineering/coder", "--tool", "lsp",
-            "--params", json.dumps({
-                "operation": "goToDefinition", "filePath": "sample.py", "line": 2, "character": 10,
-            }), cwd=self.project,
-        ), 0)
+        result = self.expect_code(
+            self.command(
+                self.launcher,
+                "debug",
+                "agent",
+                "engineering/coder",
+                "--tool",
+                "lsp",
+                "--params",
+                json.dumps(
+                    {
+                        "operation": "goToDefinition",
+                        "filePath": "sample.py",
+                        "line": 2,
+                        "character": 10,
+                    }
+                ),
+                cwd=self.project,
+            ),
+            0,
+        )
         self.assertIn(definitions.as_uri(), json.loads(result.stdout)["result"]["output"])
         self.assertEqual(invocation.read_text().splitlines(), ["server"])
 
     def test_engineering_agent_tools_match_role_permissions(self):
         for definition in sorted((ROOT / "config/agents/engineering").glob("*.md")):
             with self.subTest(agent=definition.stem):
-                result = self.expect_code(self.command(
-                    self.launcher, "debug", "agent", f"engineering/{definition.stem}",
-                    cwd=self.project,
-                ), 0)
+                result = self.expect_code(
+                    self.command(
+                        self.launcher,
+                        "debug",
+                        "agent",
+                        f"engineering/{definition.stem}",
+                        cwd=self.project,
+                    ),
+                    0,
+                )
                 agent = json.loads(result.stdout)
                 tools = agent["tools"]
                 self.assertIn({"permission": "*", "action": "deny", "pattern": "*"}, agent["permission"])
-                self.assertIn({"permission": "harness_git_*", "action": "allow", "pattern": "*"}, agent["permission"])
+                self.assertIn(
+                    {"permission": "harness_git_*", "action": "allow", "pattern": "*"}, agent["permission"]
+                )
                 self.assertTrue(tools["lsp"])
                 self.assertEqual(tools["write"], definition.stem == "coder")
                 self.assertEqual(tools["save_task"], definition.stem == "task-creator")
                 self.assertTrue(tools["grep"])
                 self.assertEqual(tools["bash"], definition.stem in {"coder", "tester"})
-                self.assertEqual(tools["task"], definition.stem in {"orchestrator", "autonomous-orchestrator"})
+                self.assertEqual(
+                    tools["task"], definition.stem in {"orchestrator", "autonomous-orchestrator"}
+                )
 
     def test_task_creator_saves_tasks_without_git_and_rejects_symbolic_links(self):
         project = self.scratch / "project without git"
         project.mkdir()
         tasks = project / "tasks"
+
         def save(slug, mode, content="# Fixture task\n", status=0):
-            return self.expect_code(self.command(
-                self.launcher, "debug", "agent", "engineering/task-creator", "--tool", "save_task",
-                "--params", json.dumps({"slug": slug, "content": content, "mode": mode}),
-                cwd=project,
-            ), status)
+            return self.expect_code(
+                self.command(
+                    self.launcher,
+                    "debug",
+                    "agent",
+                    "engineering/task-creator",
+                    "--tool",
+                    "save_task",
+                    "--params",
+                    json.dumps({"slug": slug, "content": content, "mode": mode}),
+                    cwd=project,
+                ),
+                status,
+            )
 
         save("first-task", "create")
         task = tasks / "first-task.md"
@@ -451,14 +589,32 @@ class HarnessIntegration(unittest.TestCase):
         reference = installed_config / "skills/llvm-development/references/testing.md"
         for role in ("coder", "reviewer", "tester"):
             with self.subTest(role=role):
-                result = self.expect_code(self.command(
-                    self.launcher, "debug", "agent", f"engineering/{role}", "--tool", "read",
-                    "--params", json.dumps({"filePath": str(reference)}), cwd=self.project,
-                ), 0)
+                result = self.expect_code(
+                    self.command(
+                        self.launcher,
+                        "debug",
+                        "agent",
+                        f"engineering/{role}",
+                        "--tool",
+                        "read",
+                        "--params",
+                        json.dumps({"filePath": str(reference)}),
+                        cwd=self.project,
+                    ),
+                    0,
+                )
                 self.assertIn("llvm-lit", json.loads(result.stdout)["result"]["output"])
-        config = json.loads(self.expect_code(self.command(
-            self.launcher, "debug", "config", cwd=self.project,
-        ), 0).stdout)
+        config = json.loads(
+            self.expect_code(
+                self.command(
+                    self.launcher,
+                    "debug",
+                    "config",
+                    cwd=self.project,
+                ),
+                0,
+            ).stdout
+        )
         self.assertEqual(config["model"], "fixture/fixture-model")
         self.assertIn("fixture", config["provider"])
         self.assertFalse(config["mcp"]["machine-tool"]["enabled"])
@@ -474,9 +630,17 @@ class HarnessIntegration(unittest.TestCase):
             "override-tool": {"type": "remote", "url": "http://127.0.0.1:1", "enabled": false},
           },
         }"""
-        config = json.loads(self.expect_code(self.command(
-            self.launcher, "debug", "config", cwd=self.project,
-        ), 0).stdout)
+        config = json.loads(
+            self.expect_code(
+                self.command(
+                    self.launcher,
+                    "debug",
+                    "config",
+                    cwd=self.project,
+                ),
+                0,
+            ).stdout
+        )
         self.assertEqual(config["default_agent"], "engineering/task-creator")
         self.assertFalse(config["mcp"]["override-tool"]["enabled"])
         self.assertFalse(config["mcp"]["machine-tool"]["enabled"])
@@ -490,7 +654,9 @@ class HarnessIntegration(unittest.TestCase):
                     self.assertEqual(result.stderr.count("Resuming OpenCode session"), 1)
                     self.assertFalse(result.stdout)
                 else:
-                    self.assertEqual(json.loads(result.stdout)["status"].upper(), marker.removeprefix("FIXTURE_"))
+                    self.assertEqual(
+                        json.loads(result.stdout)["status"].upper(), marker.removeprefix("FIXTURE_")
+                    )
 
     def test_parallel_runs_review_tracked_and_untracked_changes_in_isolation(self):
         task = self.task("FIXTURE_COMPLETE")
@@ -508,7 +674,9 @@ class HarnessIntegration(unittest.TestCase):
             self.assertEqual((worktree / "notes.txt").read_text(), "updated notes\n")
             self.assertEqual(json.loads((worktree.parent / "report.json").read_text()), final)
             self.assertTrue((worktree.parent / "opencode.db").is_file())
-            self.assertIn("Reviewed deliverable.txt and notes.txt.", (worktree.parent / "events.jsonl").read_text())
+            self.assertIn(
+                "Reviewed deliverable.txt and notes.txt.", (worktree.parent / "events.jsonl").read_text()
+            )
         self.assertEqual(len(worktrees), 2)
         self.assertEqual((self.project / "notes.txt").read_text(), "uncommitted user notes\n")
         self.assertFalse((self.project / "deliverable.txt").exists())
@@ -518,10 +686,19 @@ class HarnessIntegration(unittest.TestCase):
         self.assertIn("reviewed file list", result.stderr)
 
     def test_autonomous_run_recovers_from_permission_request_and_early_stop(self):
-        self.env["OPENCODE_CONFIG_CONTENT"] = json.dumps({
-            "agent": {"engineering/coder": {"permission": {"read": {"approval.txt": "ask"}}}},
-        })
-        result = self.run_task(self.task("FIXTURE_INTERRUPTED"), 0)
+        self.env["OPENCODE_CONFIG_CONTENT"] = json.dumps(
+            {
+                "agent": {"engineering/coder": {"permission": {"read": {"approval.txt": "ask"}}}},
+            }
+        )
+
+        def cli(*args, status=0):
+            return self.expect_code(self.command(self.launcher, *args, cwd=self.project), status)
+
+        cli("run", "--agent", "engineering/task-creator", "FIXTURE_CREATE")
+        task = self.project / "tasks/recover.md"
+        self.assertIn("FIXTURE_INTERRUPTED", task.read_text())
+        result = self.run_task(task, 0)
         final = json.loads(result.stdout)
         worktree = Path(final["worktree"])
         self.assertIn("permission requested: read (approval.txt); auto-rejecting", result.stderr)
@@ -530,36 +707,60 @@ class HarnessIntegration(unittest.TestCase):
         self.assertEqual((worktree / "deliverable.txt").read_text(), "reviewed result\n")
         self.assertEqual(final["changed_files"], final["reviewed_files"])
         events = [
-            json.loads(line) for line in (worktree.parent / "events.jsonl").read_text().splitlines()
+            json.loads(line)
+            for line in (worktree.parent / "events.jsonl").read_text().splitlines()
             if line.startswith("{")
         ]
         self.assertEqual(len({event["sessionID"] for event in events}), 1)
-        self.assertEqual([
-            event["part"]["state"]["input"]["subagent_type"] for event in events
-            if event["type"] == "tool_use" and event["part"]["tool"] == "task"
-        ], [f"engineering/{role}" for role in ("coder", "tester", "reviewer") * 2])
+        self.assertEqual(
+            [
+                event["part"]["state"]["input"]["subagent_type"]
+                for event in events
+                if event["type"] == "tool_use" and event["part"]["tool"] == "task"
+            ],
+            [f"engineering/{role}" for role in ("coder", "tester", "reviewer") * 2],
+        )
 
     @unittest.skipUnless(shutil.which("tmux"), "tmux is required for the TUI integration test")
     def test_tui_continues_after_an_autonomous_permission_request(self):
         approval = {"permission": {"read": {"approval.txt": "ask"}}}
-        self.env["OPENCODE_CONFIG_CONTENT"] = json.dumps({
-            "agent": {
-                f"engineering/{role}": approval for role in ("autonomous-orchestrator", "orchestrator")
-            },
-        })
+        self.env["OPENCODE_CONFIG_CONTENT"] = json.dumps(
+            {
+                "agent": {
+                    f"engineering/{role}": approval for role in ("autonomous-orchestrator", "orchestrator")
+                },
+            }
+        )
         socket = f"harness-test-{self.scratch.name.rsplit(' ', 1)[-1]}"
         tmux = ("tmux", "-L", socket, "-f", "/dev/null")
         self.addCleanup(self.command, *tmux, "kill-server")
 
         def wait_for_screen(role, expected):
-            self.expect_code(self.command(
-                *tmux, "new-session", "-d", "-x", "120", "-y", "35", "-s", role,
-                self.launcher, "--agent", f"engineering/{role}", "--prompt", "FIXTURE_TUI",
-                cwd=self.project,
-            ), 0)
+            self.expect_code(
+                self.command(
+                    *tmux,
+                    "new-session",
+                    "-d",
+                    "-x",
+                    "120",
+                    "-y",
+                    "35",
+                    "-s",
+                    role,
+                    self.launcher,
+                    "--agent",
+                    f"engineering/{role}",
+                    "--prompt",
+                    "FIXTURE_TUI",
+                    cwd=self.project,
+                ),
+                0,
+            )
             deadline = time.monotonic() + 25
             while time.monotonic() < deadline:
-                pane = self.expect_code(self.command(*tmux, "capture-pane", "-t", role, "-p", "-S", "-100"), 0)
+                pane = self.expect_code(
+                    self.command(*tmux, "capture-pane", "-t", role, "-p", "-S", "-100"), 0
+                )
                 if expected in pane.stdout:
                     return
                 time.sleep(0.25)
@@ -577,7 +778,9 @@ class HarnessIntegration(unittest.TestCase):
         shutil.copytree(ROOT / "bin", source / "bin")
         shutil.copytree(ROOT / "config", source / "config")
         git_source = Path("vendor/mcp-servers/src/git")
-        shutil.copytree(ROOT / git_source, source / git_source, ignore=shutil.ignore_patterns(".venv", "__pycache__"))
+        shutil.copytree(
+            ROOT / git_source, source / git_source, ignore=shutil.ignore_patterns(".venv", "__pycache__")
+        )
         shutil.copy2(ROOT / "install.sh", source)
         version_file = source / "VERSION"
         version_file.write_text("9.0.0\n")

@@ -34,10 +34,7 @@ def merge(defaults, overrides):
 
 def harness_config(directory, autonomous=False):
     root = directory.parent
-    references = {
-        skill: str(directory / "skills" / skill / "references" / "*")
-        for skill in LANGUAGE_SKILLS
-    }
+    references = {skill: str(directory / "skills" / skill / "references" / "*") for skill in LANGUAGE_SKILLS}
     config = {
         "default_agent": "engineering/orchestrator",
         "lsp": {},
@@ -45,9 +42,15 @@ def harness_config(directory, autonomous=False):
             "harness_git": {
                 "type": "local",
                 "command": [
-                    "uv", "run", "--frozen", "--no-dev", "--project",
+                    "uv",
+                    "run",
+                    "--frozen",
+                    "--no-dev",
+                    "--project",
                     str(root / "vendor" / "mcp-servers" / "src" / "git"),
-                    "python", "-B", str(root / "bin" / "git_mcp.py"),
+                    "python",
+                    "-B",
+                    str(root / "bin" / "git_mcp.py"),
                 ],
                 "timeout": 30000,
             },
@@ -65,10 +68,12 @@ def harness_config(directory, autonomous=False):
         "permission": {"skill": {"grill-me": "deny"}, "save_task": "deny"},
         "agent": {
             "engineering/coder": {
-                "permission": {"external_directory": {
-                    "*": "deny" if autonomous else "ask",
-                    **dict.fromkeys(references.values(), "allow"),
-                }},
+                "permission": {
+                    "external_directory": {
+                        "*": "deny" if autonomous else "ask",
+                        **dict.fromkeys(references.values(), "allow"),
+                    }
+                },
             },
             "engineering/reviewer": {
                 "permission": {"external_directory": dict.fromkeys(references.values(), "allow")},

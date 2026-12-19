@@ -1,0 +1,6 @@
+[environment]
+python = "vendor/mcp-servers/src/git/.venv"
+extra-paths = ["tests"]
+
+[src]
+exclude = ["vendor/mcp-servers"]

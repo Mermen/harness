@@ -13,9 +13,7 @@ RESULTS = ("passed", "failed", "blocked", "unverified")
 
 
 def git(directory, *args):
-    return subprocess.check_output(
-        ["git", "-C", directory, *args], stderr=subprocess.PIPE
-    )
+    return subprocess.check_output(["git", "-C", directory, *args], stderr=subprocess.PIPE)
 
 
 def git_root(directory):
@@ -23,9 +21,7 @@ def git_root(directory):
 
 
 def changed_files(worktree):
-    entries = git(
-        worktree, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"
-    )
+    entries = git(worktree, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames")
     return sorted(os.fsdecode(entry[3:]) for entry in entries.split(b"\0") if entry)
 
 
@@ -43,28 +39,51 @@ def read_task(path, repo):
 
 def run_opencode(worktree, task, events_path, session=None, feedback=None):
     command = [
-        "opencode", "run", "--agent", "engineering/autonomous-orchestrator",
-        "--dir", str(worktree), "--format", "json",
+        "opencode",
+        "run",
+        "--agent",
+        "engineering/autonomous-orchestrator",
+        "--dir",
+        str(worktree),
+        "--format",
+        "json",
     ]
     if session:
-        command.extend([
-            "--session", session, "--",
-            f"The previous response did not pass task verification. {feedback} "
-            "Resume the original task using the existing worktree and session history. "
-            "Finish any remaining implementation, tests, and review before returning the final JSON report.",
-        ])
+        command.extend(
+            [
+                "--session",
+                session,
+                "--",
+                f"The previous response did not pass task verification. {feedback} "
+                "Resume the original task using the existing worktree and session history. "
+                "Finish any remaining implementation, tests, and review before returning the final JSON report.",
+            ]
+        )
     else:
-        command.extend([
-            "--file", str(task), "--",
-            "Execute the attached Markdown task in this isolated Git worktree. "
-            "Return the final task report as JSON.",
-        ])
+        command.extend(
+            [
+                "--file",
+                str(task),
+                "--",
+                "Execute the attached Markdown task in this isolated Git worktree. "
+                "Return the final task report as JSON.",
+            ]
+        )
     events = []
     env = dict(os.environ, PWD=str(worktree), OPENCODE_DB=str(events_path.with_name("opencode.db")))
-    with events_path.open("a", encoding="utf-8") as log, subprocess.Popen(
-        command, cwd=worktree, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-        env=env, text=True, encoding="utf-8", errors="replace",
-    ) as process:
+    with (
+        events_path.open("a", encoding="utf-8") as log,
+        subprocess.Popen(
+            command,
+            cwd=worktree,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            env=env,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        ) as process,
+    ):
         for line in process.stdout:
             log.write(line)
             log.flush()
@@ -116,9 +135,11 @@ def model_report(events):
         for item in items:
             if (
                 not isinstance(item, dict)
-                or not isinstance(item.get(label), str) or not item[label].strip()
+                or not isinstance(item.get(label), str)
+                or not item[label].strip()
                 or item.get("status") not in RESULTS
-                or not isinstance(item.get("evidence"), str) or not item["evidence"].strip()
+                or not isinstance(item.get("evidence"), str)
+                or not item["evidence"].strip()
             ):
                 raise ValueError(f"The report has an invalid entry in {key}.")
     files = report.get("reviewed_files")

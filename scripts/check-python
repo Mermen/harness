@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.."
+uv sync --frozen --no-dev --project vendor/mcp-servers/src/git
+python3 -B -m unittest discover -s tests -p test_python_policy.py
+ty check --error-on-warning
+if command -v ruff >/dev/null; then
+  lint=(ruff)
+else
+  lint=(uvx ruff)
+fi
+"${lint[@]}" check --ignore-noqa
+"${lint[@]}" format --check
