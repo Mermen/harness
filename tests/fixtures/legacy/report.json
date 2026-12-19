@@ -1,0 +1,27 @@
+{
+  "status": "Completed",
+  "summary": "Created the requested file.",
+  "task": "/example/project/task.md",
+  "base_commit": "1111111111111111111111111111111111111111",
+  "worktree": "/example/data/harness/runs/run-example/worktree",
+  "changed_files": [
+    "result.bin"
+  ],
+  "reviewed_files": [
+    "result.bin"
+  ],
+  "acceptance": [
+    {
+      "criterion": "Create file",
+      "status": "passed",
+      "evidence": "result.bin exists"
+    }
+  ],
+  "checks": [
+    {
+      "command": "check",
+      "status": "passed",
+      "evidence": "exit 0"
+    }
+  ]
+}

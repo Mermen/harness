@@ -1,0 +1,4 @@
+{"type": "tool_use", "part": {"tool": "task", "state": {"input": {"subagent_type": "engineering/coder"}, "status": "completed"}}}
+{"type": "tool_use", "part": {"tool": "task", "state": {"input": {"subagent_type": "engineering/tester"}, "status": "completed"}}}
+{"type": "tool_use", "part": {"tool": "task", "state": {"input": {"subagent_type": "engineering/reviewer"}, "status": "completed"}}}
+{"type": "step_finish", "part": {"cost": 0.01, "tokens": {"total": 100}}}
